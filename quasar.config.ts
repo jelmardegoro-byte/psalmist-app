@@ -3,6 +3,21 @@
 
 import { defineConfig } from '#q-app';
 
+const firebaseEnvKeys = [
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_STORAGE_BUCKET',
+  'VITE_FIREBASE_MESSAGING_SENDER_ID',
+  'VITE_FIREBASE_APP_ID',
+] as const;
+
+const processEnvDefines = Object.fromEntries(
+  firebaseEnvKeys
+    .filter((key) => Boolean(process.env[key]))
+    .map((key) => [key, process.env[key] as string]),
+);
+
 export default defineConfig((/* ctx */) => {
   return {
     // https://v2.quasar.dev/quasar-cli-vite/prefetch-feature
@@ -54,7 +69,7 @@ export default defineConfig((/* ctx */) => {
 
       // publicPath: '/',
       // define: {},
-      // defineEnv: {}
+      defineEnv: processEnvDefines,
       // ignorePublicFolder: true,
       // minify: false,
       // distDir
