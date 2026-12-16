@@ -97,6 +97,7 @@
             backup.
           </p>
         </section>
+        <AppFooter />
       </q-page>
     </q-page-container>
   </q-layout>
@@ -105,6 +106,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import AppFooter from '@/components/AppFooter.vue';
 import {
   completeGoogleRedirectSignIn,
   formatFirebaseAuthError,
@@ -157,7 +159,9 @@ async function loginWithGoogle(): Promise<void> {
 .login-page {
   position: relative;
   overflow: hidden;
-  padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  flex-direction: column;
+  gap: 16px;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
   background:
     radial-gradient(circle at 50% 0%, rgba(8, 127, 189, 0.22), transparent 55%),
     radial-gradient(circle at 85% 90%, rgba(195, 163, 91, 0.12), transparent 45%),

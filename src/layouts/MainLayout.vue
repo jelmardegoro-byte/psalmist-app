@@ -77,6 +77,7 @@
 
     <q-page-container class="app-page-container">
       <router-view />
+      <AppFooter />
     </q-page-container>
 
     <q-footer class="mobile-bottom-nav">
@@ -99,6 +100,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import AppFooter from '@/components/AppFooter.vue';
 import { useWorshipStore } from '@/stores/worship';
 
 const route = useRoute();
