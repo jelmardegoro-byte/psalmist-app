@@ -1,4 +1,4 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist/spa"
+  "buildCommand": "npm --prefix src-pwa install && npm run build:pwa",
+  "outputDirectory": "dist/pwa"
 }
