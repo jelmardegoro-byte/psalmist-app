@@ -1,0 +1,88 @@
+body {
+  background: #071d30;
+  color: #f4f8fb;
+}
+
+.q-page {
+  background: #071d30;
+}
+
+.dark-panel {
+  background: #0d2c46;
+  border: 1px solid #214561;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.dark-dialog-card {
+  background: #0d2c46;
+  color: #f4f8fb;
+  border: 1px solid #214561;
+  border-radius: 14px;
+}
+
+.screen-container {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+}
+
+.screen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.screen-title {
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.screen-subtitle {
+  margin: 4px 0 0;
+  color: #9fb4c3;
+  font-size: 0.92rem;
+}
+
+.empty-panel {
+  padding: 40px 24px;
+  text-align: center;
+  color: #9fb4c3;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.muted-gold {
+  background: #c3a35b !important;
+  color: #102539 !important;
+}
+
+.app-header {
+  background: #092b46;
+  border-bottom: 1px solid #214561;
+  color: #f4f8fb;
+}
+
+.q-btn:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #c3a35b;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .screen-container {
+    padding: 20px 16px 32px;
+  }
+
+  .screen-title {
+    font-size: 1.32rem;
+  }
+}

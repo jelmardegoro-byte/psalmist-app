@@ -1,0 +1,322 @@
+<template>
+  <q-layout view="lHh Lpr lFf">
+    <q-header class="app-header">
+      <q-toolbar class="header-toolbar">
+        <div class="header-left">
+          <q-btn
+            v-if="route.path !== '/dashboard'"
+            flat
+            round
+            dense
+            icon="arrow_back"
+            class="mobile-only-nav"
+            aria-label="Back to dashboard"
+            @click="router.push('/dashboard')"
+          />
+          <button
+            type="button"
+            class="brand-link"
+            aria-label="Go to dashboard"
+            @click="router.push('/dashboard')"
+          >
+            <img class="header-logo" src="~@/assets/church-logo.png" alt="" />
+            <span class="header-title">Psalmist App</span>
+          </button>
+        </div>
+
+        <nav class="desktop-nav" aria-label="Main navigation">
+          <router-link
+            v-for="item in navItems"
+            :key="item.to"
+            :to="item.to"
+            class="nav-link"
+            :class="{ active: route.path === item.to }"
+          >
+            <q-icon :name="item.icon" size="18px" />
+            <span>{{ item.label }}</span>
+          </router-link>
+        </nav>
+
+        <div class="header-right">
+          <q-btn flat no-caps dense class="account-pill" aria-label="Account menu">
+            <q-avatar size="26px" class="account-avatar">
+              <img
+                v-if="store.user?.photoURL && !avatarFailed"
+                :src="store.user.photoURL"
+                alt=""
+                referrerpolicy="no-referrer"
+                @error="avatarFailed = true"
+              />
+              <span v-else-if="userInitials" class="account-initials">{{ userInitials }}</span>
+              <q-icon v-else name="person" size="16px" />
+            </q-avatar>
+            <span v-if="store.user?.name" class="user-name">{{ store.user.name }}</span>
+            <q-icon name="expand_more" size="16px" class="text-grey-4" />
+
+            <q-menu dark class="account-menu">
+              <q-list style="min-width: 210px">
+                <q-item v-if="store.user">
+                  <q-item-section>
+                    <q-item-label class="text-weight-medium">{{ store.user.name }}</q-item-label>
+                    <q-item-label caption class="text-grey-4">{{ store.user.email }}</q-item-label>
+                  </q-item-section>
+                </q-item>
+                <q-separator dark />
+                <q-item clickable v-close-popup @click="logout">
+                  <q-item-section avatar>
+                    <q-icon name="logout" color="red-3" />
+                  </q-item-section>
+                  <q-item-section class="text-red-2">Log out</q-item-section>
+                </q-item>
+              </q-list>
+            </q-menu>
+          </q-btn>
+        </div>
+      </q-toolbar>
+    </q-header>
+
+    <q-page-container class="app-page-container">
+      <router-view />
+    </q-page-container>
+
+    <q-footer class="mobile-bottom-nav">
+      <nav class="bottom-nav-grid" aria-label="Mobile navigation">
+        <router-link
+          v-for="item in navItems"
+          :key="item.to"
+          :to="item.to"
+          class="bottom-nav-item"
+          :class="{ active: route.path === item.to }"
+        >
+          <q-icon :name="item.icon" size="21px" />
+          <span>{{ item.label }}</span>
+        </router-link>
+      </nav>
+    </q-footer>
+  </q-layout>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useWorshipStore } from '@/stores/worship';
+
+const route = useRoute();
+const router = useRouter();
+const store = useWorshipStore();
+const avatarFailed = ref(false);
+
+watch(
+  () => store.user?.photoURL,
+  () => {
+    avatarFailed.value = false;
+  },
+);
+
+const userInitials = computed(() => {
+  const name = store.user?.name?.trim();
+  if (!name) return '';
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+});
+
+const navItems = [
+  { label: 'Home', icon: 'home', to: '/dashboard' },
+  { label: 'Chords', icon: 'music_note', to: '/chord-sheet' },
+  { label: 'Songs', icon: 'library_music', to: '/songs' },
+  { label: 'Set Lists', icon: 'playlist_add', to: '/setlists' },
+  { label: 'History', icon: 'history', to: '/history' },
+];
+
+function logout(): void {
+  void store.logout().then(() => router.replace('/login'));
+}
+</script>
+
+<style scoped>
+.header-toolbar {
+  max-width: 1240px;
+  margin: 0 auto;
+  width: 100%;
+  min-height: 60px;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.header-left,
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 4px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.brand-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.header-logo {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.header-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  color: #b8c8d4;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-link:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #f4f8fb;
+}
+
+.nav-link.active {
+  background: rgba(195, 163, 91, 0.16);
+  color: #f0d995;
+  font-weight: 600;
+}
+
+.account-pill {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 8px;
+}
+
+.account-avatar {
+  background: rgba(195, 163, 91, 0.22);
+  color: #f0d995;
+}
+
+.account-initials {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.account-menu {
+  background: #0d2c46;
+  border: 1px solid #214561;
+}
+
+.user-name {
+  color: #dce7ef;
+  font-size: 0.84rem;
+  font-weight: 500;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-only-nav {
+  display: none;
+}
+
+.mobile-bottom-nav {
+  display: none;
+  background: rgba(9, 43, 70, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid #214561;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: 58px;
+}
+
+.bottom-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #9fb4c3;
+  text-decoration: none;
+  font-size: 0.68rem;
+  font-weight: 500;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease;
+}
+
+.bottom-nav-item.active {
+  color: #f0d995;
+  font-weight: 700;
+}
+
+.bottom-nav-item.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 28px;
+  height: 2.5px;
+  border-radius: 0 0 3px 3px;
+  background: #c3a35b;
+}
+
+.bottom-nav-item:focus-visible {
+  background: rgba(195, 163, 91, 0.12);
+}
+
+@media (max-width: 860px) {
+  .desktop-nav,
+  .user-name {
+    display: none;
+  }
+
+  .mobile-only-nav {
+    display: inline-flex;
+  }
+
+  .mobile-bottom-nav {
+    display: block;
+  }
+
+  .app-page-container {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+}
+</style>

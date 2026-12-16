@@ -1,0 +1,50 @@
+<template>
+  <Transition name="loader-fade">
+    <WorshipLoader v-if="showLoader" />
+  </Transition>
+  <router-view />
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import WorshipLoader from '@/components/WorshipLoader.vue';
+import { useWorshipStore } from '@/stores/worship';
+
+const store = useWorshipStore();
+const router = useRouter();
+const isRouting = ref(false);
+const initialSplash = ref(true);
+
+onMounted(() => {
+  window.setTimeout(() => {
+    initialSplash.value = false;
+  }, 1400);
+});
+
+router.beforeEach(() => {
+  isRouting.value = true;
+});
+
+router.afterEach(() => {
+  isRouting.value = false;
+});
+
+router.onError(() => {
+  isRouting.value = false;
+});
+
+const showLoader = computed(() => initialSplash.value || !store.authReady || isRouting.value);
+</script>
+
+<style scoped>
+.loader-fade-enter-active,
+.loader-fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+
+.loader-fade-enter-from,
+.loader-fade-leave-to {
+  opacity: 0;
+}
+</style>
