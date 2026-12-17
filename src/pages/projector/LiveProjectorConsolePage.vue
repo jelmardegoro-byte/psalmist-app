@@ -18,11 +18,11 @@
           />
 
           <q-btn
-            color="secondary"
+            outline
+            color="amber-4"
             icon="qr_code_2"
             label="Share Live QR"
             no-caps
-            unelevated
             @click="openShareQrDialog"
           />
 
@@ -336,8 +336,17 @@
 
         <q-card-section class="column items-center q-pt-sm q-pb-md">
           <div class="qr-frame">
-            <img v-if="qrDataUrl" :src="qrDataUrl" alt="QR code for live lyrics" class="qr-image" />
-            <q-spinner v-else color="primary" size="36px" />
+            <svg
+              v-if="qrSvgData"
+              :viewBox="qrSvgData.viewBox"
+              class="qr-image"
+              shape-rendering="crispEdges"
+              role="img"
+              aria-label="QR code for live lyrics"
+            >
+              <path :d="qrSvgData.path" fill="#071d30" />
+            </svg>
+            <span v-else class="text-caption text-negative">Could not generate QR code.</span>
           </div>
 
           <div class="qr-url-box q-mt-md">
@@ -366,7 +375,7 @@
 </template>
 
 <script setup lang="ts">
-import QRCode from 'qrcode';
+import { create as createQrCode } from 'qrcode';
 import { QInput, Notify } from 'quasar';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -396,7 +405,6 @@ const maxLinesPerSlide = ref<number>(4);
 const projectorState = ref<ProjectorState>(loadProjectorState());
 const sessionId = getOrCreateProjectorSessionId();
 const shareQrDialogOpen = ref(false);
-const qrDataUrl = ref('');
 
 const shareUrl = computed(() => {
   const resolved = router.resolve({
@@ -406,6 +414,28 @@ const shareUrl = computed(() => {
   return typeof window === 'undefined'
     ? resolved.href
     : new URL(resolved.href, window.location.origin).toString();
+});
+
+const qrSvgData = computed(() => {
+  try {
+    const qr = createQrCode(shareUrl.value, { errorCorrectionLevel: 'M' });
+    const size = qr.modules.size;
+    const margin = 2;
+    let path = '';
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        if (qr.modules.data[y * size + x]) {
+          path += `M${x + margin},${y + margin}h1v1h-1z`;
+        }
+      }
+    }
+    return {
+      viewBox: `0 0 ${size + margin * 2} ${size + margin * 2}`,
+      path,
+    };
+  } catch {
+    return null;
+  }
 });
 
 const linesPerSlideOptions = [
@@ -467,21 +497,9 @@ function syncState(): void {
   }
 }
 
-async function openShareQrDialog(): Promise<void> {
+function openShareQrDialog(): void {
   shareQrDialogOpen.value = true;
   syncState();
-  try {
-    qrDataUrl.value = await QRCode.toDataURL(shareUrl.value, {
-      width: 220,
-      margin: 2,
-      color: {
-        dark: '#071d30',
-        light: '#ffffff',
-      },
-    });
-  } catch {
-    Notify.create({ type: 'negative', message: 'Could not generate QR code.' });
-  }
 }
 
 async function copyShareUrl(): Promise<void> {
