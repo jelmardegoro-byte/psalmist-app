@@ -195,6 +195,35 @@ export const useWorshipStore = defineStore('worship', () => {
     );
   }
 
+  async function syncUserProfileWithTimeout(authUser: User): Promise<void> {
+    let settled = false;
+
+    const profilePromise = ensureFirestoreUserProfile(authUser)
+      .then((profile) => {
+        settled = true;
+        applyUserState(profile);
+        startUserProfileSync(profile.id);
+      })
+      .catch((err) => {
+        settled = true;
+        console.warn('Could not sync user profile from Firestore:', err);
+        applyUserState(authUser);
+        startUserProfileSync(authUser.id);
+      });
+
+    const timeoutPromise = new Promise<void>((done) => {
+      window.setTimeout(() => {
+        if (!settled) {
+          applyUserState(authUser);
+          startUserProfileSync(authUser.id);
+        }
+        done();
+      }, 2500);
+    });
+
+    await Promise.race([profilePromise, timeoutPromise]);
+  }
+
   function initializeAuth(): Promise<void> {
     if (!authInitialization) {
       authInitialization = new Promise((resolve) => {
@@ -209,19 +238,10 @@ export const useWorshipStore = defineStore('worship', () => {
               return;
             }
 
-            void ensureFirestoreUserProfile(firebaseUser)
-              .then((profile) => {
-                applyUserState(profile);
-                startUserProfileSync(profile.id);
-              })
-              .catch((err) => {
-                console.warn('Could not sync user profile from Firestore:', err);
-                applyUserState(firebaseUser);
-              })
-              .finally(() => {
-                authReady.value = true;
-                resolve();
-              });
+            void syncUserProfileWithTimeout(firebaseUser).finally(() => {
+              authReady.value = true;
+              resolve();
+            });
           },
           () => {
             stopUserProfileSync();
@@ -238,14 +258,7 @@ export const useWorshipStore = defineStore('worship', () => {
   async function loginWithGoogle(): Promise<boolean> {
     const signedInUser = await signInWithGoogle();
     if (!signedInUser) return false;
-    try {
-      const profile = await ensureFirestoreUserProfile(signedInUser);
-      applyUserState(profile);
-      startUserProfileSync(profile.id);
-    } catch (err) {
-      console.warn('Could not sync user profile on login:', err);
-      applyUserState(signedInUser);
-    }
+    await syncUserProfileWithTimeout(signedInUser);
     return true;
   }
 
