@@ -593,6 +593,7 @@ onBeforeUnmount(() => {
 }
 
 .panel {
+  min-width: 0;
   padding: 16px;
   border-radius: 16px;
   background: rgba(13, 27, 42, 0.78);
@@ -760,6 +761,7 @@ onBeforeUnmount(() => {
   text-align: center;
   border: 1px solid rgba(255, 255, 255, 0.12);
   margin-bottom: 14px;
+  overflow: hidden;
 }
 
 .live-preview-box.theme--midnight {
@@ -815,11 +817,13 @@ onBeforeUnmount(() => {
 
 .slides-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 10px;
 }
 
 .slide-card {
+  min-width: 0;
+  width: 100%;
   text-align: left;
   padding: 12px;
   border-radius: 12px;
@@ -870,6 +874,7 @@ onBeforeUnmount(() => {
   font-size: 0.85rem;
   line-height: 1.4;
   color: #e4edf5;
+  overflow-wrap: anywhere;
 }
 
 .empty-hint {
@@ -881,7 +886,21 @@ onBeforeUnmount(() => {
 
 @media (max-width: 960px) {
   .console-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .song-results--scroll {
+    max-height: 240px;
+  }
+}
+
+@media (max-width: 640px) {
+  .panel {
+    padding: 12px;
+  }
+
+  .shortcut-hint {
+    display: none;
   }
 }
 </style>

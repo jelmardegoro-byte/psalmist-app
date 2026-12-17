@@ -289,7 +289,7 @@ function resetState(): void {
 
 .upload-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
 }
@@ -328,7 +328,7 @@ function resetState(): void {
 
 @media (max-width: 640px) {
   .upload-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

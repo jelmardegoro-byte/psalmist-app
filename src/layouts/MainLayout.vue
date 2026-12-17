@@ -317,22 +317,31 @@ function logout(): void {
 }
 
 .bottom-nav-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  display: flex;
+  align-items: stretch;
   height: 58px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bottom-nav-grid::-webkit-scrollbar {
+  display: none;
 }
 
 .bottom-nav-item {
+  flex: 1 0 60px;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
+  padding: 0 4px;
   color: #9fb4c3;
   text-decoration: none;
   font-size: 0.68rem;
   font-weight: 500;
+  white-space: nowrap;
   outline: none;
   -webkit-tap-highlight-color: transparent;
   transition: color 0.15s ease;
