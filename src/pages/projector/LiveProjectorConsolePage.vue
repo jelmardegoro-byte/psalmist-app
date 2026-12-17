@@ -353,7 +353,10 @@
             {{ shareUrl }}
           </div>
 
-          <div class="text-caption text-grey-5 text-center q-mt-xs">
+          <div v-if="shareSyncError" class="text-caption text-amber-4 text-center q-mt-xs">
+            {{ shareSyncError }}
+          </div>
+          <div v-else class="text-caption text-grey-5 text-center q-mt-xs">
             Requires internet on viewer devices to receive live updates.
           </div>
         </q-card-section>
@@ -405,6 +408,7 @@ const maxLinesPerSlide = ref<number>(4);
 const projectorState = ref<ProjectorState>(loadProjectorState());
 const sessionId = getOrCreateProjectorSessionId();
 const shareQrDialogOpen = ref(false);
+const shareSyncError = ref('');
 
 const shareUrl = computed(() => {
   const resolved = router.resolve({
@@ -493,7 +497,16 @@ const canGoNext = computed(
 function syncState(): void {
   publishProjectorState(projectorState.value);
   if (store.user) {
-    void publishFirestoreProjectorState(sessionId, projectorState.value).catch(() => undefined);
+    void publishFirestoreProjectorState(sessionId, projectorState.value)
+      .then(() => {
+        shareSyncError.value = '';
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : 'Cloud sync failed.';
+        shareSyncError.value = /permission/i.test(message)
+          ? 'Firestore permission denied — deploy updated firestore.rules to Firebase.'
+          : 'Could not sync live session to cloud.';
+      });
   }
 }
 

@@ -22,6 +22,7 @@
 
       <div v-else class="standby-mark">
         <img src="~@/assets/church-logo.png" alt="" class="standby-logo" />
+        <p v-if="remoteError" class="remote-error-note">{{ remoteError }}</p>
       </div>
     </template>
 
@@ -67,6 +68,7 @@ const state = ref<ProjectorState>(
 const isFullscreen = ref(false);
 const controlsVisible = ref(true);
 const fitMultiplier = ref(1);
+const remoteError = ref('');
 
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribe: (() => void) | null = null;
@@ -161,9 +163,18 @@ onMounted(() => {
     }
   });
   if (sessionId.value) {
-    unsubscribeRemote = subscribeToFirestoreProjectorState(sessionId.value, (next) => {
-      state.value = next;
-    });
+    unsubscribeRemote = subscribeToFirestoreProjectorState(
+      sessionId.value,
+      (next) => {
+        remoteError.value = '';
+        state.value = next;
+      },
+      (err) => {
+        remoteError.value = /permission/i.test(err.message)
+          ? 'Live session blocked by Firestore rules — deploy updated firestore.rules.'
+          : 'Unable to connect to live session.';
+      },
+    );
   }
   revealControls();
   void fitSlideToViewport();
@@ -283,6 +294,22 @@ onBeforeUnmount(() => {
 }
 
 .standby-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.remote-error-note {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(255, 193, 7, 0.14);
+  border: 1px solid rgba(255, 193, 7, 0.35);
+  color: #ffe082;
+  font-size: 0.85rem;
+}
   display: grid;
   place-items: center;
   opacity: 0.22;
