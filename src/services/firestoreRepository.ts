@@ -2,18 +2,140 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getFirestore,
   onSnapshot,
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
-import type { SetList, Song } from '@/models/worship';
-import { firebaseApp } from '@/services/firebaseAuth';
+import type { SetList, Song, User } from '@/models/worship';
+import { firebaseApp, isBootstrapSuperUserEmail } from '@/services/firebaseAuth';
 
 const db = firebaseApp ? getFirestore(firebaseApp) : null;
 
 const SONGS_COLLECTION = 'songs';
 const SETLISTS_COLLECTION = 'setLists';
+const USERS_COLLECTION = 'users';
+
+export type UserAccessPatch = Partial<
+  Pick<
+    User,
+    'role' | 'status' | 'subscriptionPlan' | 'subscriptionStatus' | 'subscriptionExpiresAt'
+  >
+>;
+
+function normalizeFirestoreUser(id: string, data: Partial<User>): User {
+  const email = data.email ?? '';
+  const isBootstrapSu = isBootstrapSuperUserEmail(email);
+  return {
+    id,
+    name: data.name || email || 'Worship Team Member',
+    email,
+    role: isBootstrapSu ? 'su' : (data.role ?? 'member'),
+    status: isBootstrapSu ? 'active' : (data.status ?? 'pending'),
+    subscriptionPlan: data.subscriptionPlan ?? (isBootstrapSu ? 'pro' : 'free'),
+    subscriptionStatus: data.subscriptionStatus ?? (isBootstrapSu ? 'active' : 'none'),
+    ...(data.subscriptionExpiresAt ? { subscriptionExpiresAt: data.subscriptionExpiresAt } : {}),
+    ...(data.photoURL ? { photoURL: data.photoURL } : {}),
+    ...(data.createdAt ? { createdAt: data.createdAt } : {}),
+    ...(data.updatedAt ? { updatedAt: data.updatedAt } : {}),
+    ...(data.lastLoginAt ? { lastLoginAt: data.lastLoginAt } : {}),
+  };
+}
+
+/**
+ * Ensures a user profile exists in Firestore and returns the authoritative role/status/subscription.
+ */
+export async function ensureFirestoreUserProfile(authUser: User): Promise<User> {
+  if (!db) return authUser;
+
+  const userRef = doc(db, USERS_COLLECTION, authUser.id);
+  const now = new Date().toISOString();
+  const snap = await getDoc(userRef);
+
+  if (snap.exists()) {
+    const existing = normalizeFirestoreUser(authUser.id, snap.data());
+    const merged: User = {
+      ...existing,
+      name: authUser.name || existing.name,
+      email: authUser.email || existing.email,
+      ...(authUser.photoURL ? { photoURL: authUser.photoURL } : {}),
+      lastLoginAt: now,
+      updatedAt: now,
+    };
+    await setDoc(userRef, merged, { merge: true });
+    return merged;
+  }
+
+  const created: User = {
+    ...authUser,
+    createdAt: now,
+    updatedAt: now,
+    lastLoginAt: now,
+  };
+  await setDoc(userRef, created);
+  return created;
+}
+
+export function subscribeToFirestoreUser(
+  userId: string,
+  onData: (user: User | null) => void,
+  onError: (error: Error) => void,
+): () => void {
+  if (!db) return () => undefined;
+
+  return onSnapshot(
+    doc(db, USERS_COLLECTION, userId),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null);
+        return;
+      }
+      onData(normalizeFirestoreUser(snapshot.id, snapshot.data()));
+    },
+    (error) => onError(error),
+  );
+}
+
+export function subscribeToFirestoreUsers(
+  onData: (users: User[]) => void,
+  onError: (error: Error) => void,
+): () => void {
+  if (!db) return () => undefined;
+
+  return onSnapshot(
+    collection(db, USERS_COLLECTION),
+    (snapshot) => {
+      const users = snapshot.docs.map((item) =>
+        normalizeFirestoreUser(item.id, item.data() as Partial<User>),
+      );
+      users.sort((a, b) => {
+        if (a.status === 'pending' && b.status !== 'pending') return -1;
+        if (a.status !== 'pending' && b.status === 'pending') return 1;
+        return a.name.localeCompare(b.name);
+      });
+      onData(users);
+    },
+    (error) => onError(error),
+  );
+}
+
+export async function updateFirestoreUser(userId: string, patch: UserAccessPatch): Promise<void> {
+  if (!db) return;
+  const payload: Record<string, unknown> = {
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  };
+  if (patch.subscriptionExpiresAt === undefined) {
+    delete payload.subscriptionExpiresAt;
+  }
+  await setDoc(doc(db, USERS_COLLECTION, userId), payload, { merge: true });
+}
+
+export async function deleteFirestoreUser(userId: string): Promise<void> {
+  if (!db) return;
+  await deleteDoc(doc(db, USERS_COLLECTION, userId));
+}
 
 /**
  * Subscribes to the shared Firestore songs collection when Firebase is configured.

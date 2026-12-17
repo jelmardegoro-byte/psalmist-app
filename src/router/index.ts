@@ -40,7 +40,16 @@ export default defineRouter((/* { store, ssrContext } */) => {
     await store.initializeAuth();
     const authenticated = Boolean(store.user);
     if (to.meta.requiresAuth && !authenticated) return '/login';
-    if (to.path === '/login' && authenticated) return '/dashboard';
+    if (to.path === '/login' && authenticated) {
+      return store.hasActiveAccess ? '/dashboard' : '/pending';
+    }
+    if (authenticated && !store.hasActiveAccess && to.path !== '/pending') {
+      return '/pending';
+    }
+    if (authenticated && store.hasActiveAccess && to.path === '/pending') {
+      return '/dashboard';
+    }
+    if (to.meta.requiresSu && !store.isSuperUser) return '/dashboard';
     return true;
   });
 

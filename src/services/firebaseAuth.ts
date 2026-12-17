@@ -30,12 +30,29 @@ export const firebaseApp = isFirebaseConfigured
 
 export const firebaseAuth = firebaseApp ? getAuth(firebaseApp) : null;
 
+const SUPER_USER_EMAILS = new Set(
+  String(import.meta.env.VITE_SUPER_USER_EMAILS ?? '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
+);
+
+export function isBootstrapSuperUserEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return SUPER_USER_EMAILS.has(email.trim().toLowerCase());
+}
+
 export function mapFirebaseUser(firebaseUser: FirebaseUser): User {
+  const email = firebaseUser.email || '';
+  const isSu = isBootstrapSuperUserEmail(email);
   return {
     id: firebaseUser.uid,
-    name: firebaseUser.displayName || firebaseUser.email || 'Worship Team Member',
-    email: firebaseUser.email || '',
-    role: 'member',
+    name: firebaseUser.displayName || email || 'Worship Team Member',
+    email,
+    role: isSu ? 'su' : 'member',
+    status: isSu ? 'active' : 'pending',
+    subscriptionPlan: isSu ? 'pro' : 'free',
+    subscriptionStatus: isSu ? 'active' : 'none',
     ...(firebaseUser.photoURL ? { photoURL: firebaseUser.photoURL } : {}),
   };
 }

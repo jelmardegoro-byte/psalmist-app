@@ -1,9 +1,21 @@
+export type UserRole = 'su' | 'admin' | 'leader' | 'member';
+export type UserStatus = 'pending' | 'active' | 'suspended';
+export type SubscriptionPlan = 'free' | 'trial' | 'pro';
+export type SubscriptionStatus = 'none' | 'trialing' | 'active' | 'expired' | 'canceled';
+
 export interface User {
   id: string;
   name: string;
   email: string;
-  role: 'admin' | 'leader' | 'member';
+  role: UserRole;
+  status: UserStatus;
+  subscriptionPlan: SubscriptionPlan;
+  subscriptionStatus: SubscriptionStatus;
+  subscriptionExpiresAt?: string;
   photoURL?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  lastLoginAt?: string;
 }
 
 export interface ChordLine {

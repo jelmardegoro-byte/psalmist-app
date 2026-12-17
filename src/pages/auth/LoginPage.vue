@@ -123,8 +123,8 @@ onMounted(async () => {
   try {
     const redirectedUser = await completeGoogleRedirectSignIn();
     if (redirectedUser) {
-      store.user = redirectedUser;
-      await router.replace('/dashboard');
+      await store.initializeAuth();
+      await router.replace(store.hasActiveAccess ? '/dashboard' : '/pending');
     }
   } catch (error) {
     authError.value = formatFirebaseAuthError(error);
@@ -137,7 +137,7 @@ async function loginWithGoogle(): Promise<void> {
   try {
     const signedIn = await store.loginWithGoogle();
     if (signedIn) {
-      await router.replace('/dashboard');
+      await router.replace(store.hasActiveAccess ? '/dashboard' : '/pending');
     }
   } catch (error) {
     const code = (error as { code?: string }).code;

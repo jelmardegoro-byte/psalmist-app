@@ -2,12 +2,51 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    function userData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasUserDoc() && userData().status == 'active';
+    }
+
+    function isSu() {
+      return hasUserDoc() && userData().role == 'su' && userData().status == 'active';
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isSu());
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSu() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.status == resource.data.status &&
+        request.resource.data.subscriptionPlan == resource.data.subscriptionPlan &&
+        request.resource.data.subscriptionStatus == resource.data.subscriptionStatus &&
+        request.resource.data.get('subscriptionExpiresAt', '') == resource.data.get('subscriptionExpiresAt', '')
+      );
+      allow delete: if isSu();
+    }
+
     match /songs/{songId} {
-      allow read, write: if request.auth != null;
+      allow read, write: if isActiveUser() || isSu();
     }
 
     match /setLists/{setListId} {
-      allow read, write: if request.auth != null;
+      allow read, write: if isActiveUser() || isSu();
     }
   }
 }

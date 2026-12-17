@@ -59,6 +59,14 @@
                   <q-item-section>
                     <q-item-label class="text-weight-medium">{{ store.user.name }}</q-item-label>
                     <q-item-label caption class="text-grey-4">{{ store.user.email }}</q-item-label>
+                    <q-item-label caption class="q-mt-xs">
+                      <q-badge color="primary" class="text-uppercase q-mr-xs">
+                        {{ store.user.role }}
+                      </q-badge>
+                      <q-badge color="blue-grey-7" class="text-uppercase">
+                        {{ store.user.subscriptionPlan }}
+                      </q-badge>
+                    </q-item-label>
                   </q-item-section>
                 </q-item>
                 <q-separator dark />
@@ -125,13 +133,19 @@ const userInitials = computed(() => {
     .join('');
 });
 
-const navItems = [
-  { label: 'Home', icon: 'home', to: '/dashboard' },
-  { label: 'Chords', icon: 'music_note', to: '/chord-sheet' },
-  { label: 'Songs', icon: 'library_music', to: '/songs' },
-  { label: 'Set Lists', icon: 'playlist_add', to: '/setlists' },
-  { label: 'History', icon: 'history', to: '/history' },
-];
+const navItems = computed(() => {
+  const items = [
+    { label: 'Home', icon: 'home', to: '/dashboard' },
+    { label: 'Chords', icon: 'music_note', to: '/chord-sheet' },
+    { label: 'Songs', icon: 'library_music', to: '/songs' },
+    { label: 'Set Lists', icon: 'playlist_add', to: '/setlists' },
+    { label: 'History', icon: 'history', to: '/history' },
+  ];
+  if (store.isSuperUser) {
+    items.push({ label: 'Users', icon: 'manage_accounts', to: '/users' });
+  }
+  return items;
+});
 
 function logout(): void {
   void store.logout().then(() => router.replace('/login'));

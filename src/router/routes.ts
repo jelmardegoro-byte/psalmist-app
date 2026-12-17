@@ -3,6 +3,11 @@ import type { RouteRecordRaw } from 'vue-router';
 const routes: RouteRecordRaw[] = [
   { path: '/login', component: () => import('@/pages/auth/LoginPage.vue') },
   {
+    path: '/pending',
+    component: () => import('@/pages/auth/PendingAccessPage.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
     children: [
@@ -12,6 +17,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'songs', component: () => import('@/pages/song-database/SongDatabasePage.vue'), meta: { requiresAuth: true } },
       { path: 'setlists', component: () => import('@/pages/setlist/SetListBuilderPage.vue'), meta: { requiresAuth: true } },
       { path: 'history', component: () => import('@/pages/history/SetListHistoryPage.vue'), meta: { requiresAuth: true } },
+      { path: 'users', component: () => import('@/pages/users/UserManagementPage.vue'), meta: { requiresAuth: true, requiresSu: true } },
     ],
   },
 

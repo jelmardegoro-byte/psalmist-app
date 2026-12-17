@@ -13,11 +13,17 @@ import {
 import {
   deleteFirestoreSetList,
   deleteFirestoreSong,
+  deleteFirestoreUser,
+  ensureFirestoreUserProfile,
   subscribeToFirestoreSetLists,
   subscribeToFirestoreSongs,
+  subscribeToFirestoreUser,
+  subscribeToFirestoreUsers,
+  updateFirestoreUser,
   upsertFirestoreSetList,
   upsertFirestoreSong,
   upsertFirestoreSongsBatch,
+  type UserAccessPatch,
 } from '@/services/firestoreRepository';
 
 const DEFAULT_THEMES = [
@@ -39,7 +45,12 @@ const DEFAULT_THEMES = [
 
 export const useWorshipStore = defineStore('worship', () => {
   const user = ref<User | null>(null);
+  const users = ref<User[]>([]);
   const authReady = ref(false);
+  const isSuperUser = computed(() => user.value?.role === 'su');
+  const hasActiveAccess = computed(() =>
+    Boolean(user.value && (user.value.role === 'su' || user.value.status === 'active')),
+  );
   const songs = ref<Song[]>(songRepository.list());
   const setLists = ref<SetList[]>(setListRepository.list());
   const themes = computed(() => {
@@ -61,6 +72,8 @@ export const useWorshipStore = defineStore('worship', () => {
   let authInitialization: Promise<void> | null = null;
   let unsubscribeSongs: (() => void) | null = null;
   let unsubscribeSetLists: (() => void) | null = null;
+  let unsubscribeUserProfile: (() => void) | null = null;
+  let unsubscribeUsersList: (() => void) | null = null;
   let initialSongsSyncDone = false;
   let initialSetListsSyncDone = false;
   const cloudSyncActive = ref(false);
@@ -128,22 +141,92 @@ export const useWorshipStore = defineStore('worship', () => {
     );
   }
 
+  function stopUserProfileSync(): void {
+    unsubscribeUserProfile?.();
+    unsubscribeUserProfile = null;
+  }
+
+  function stopUsersListSync(): void {
+    unsubscribeUsersList?.();
+    unsubscribeUsersList = null;
+    users.value = [];
+  }
+
+  function startUsersListSync(): void {
+    if (unsubscribeUsersList) return;
+    unsubscribeUsersList = subscribeToFirestoreUsers(
+      (cloudUsers) => {
+        users.value = cloudUsers;
+      },
+      (err) => {
+        console.warn('Firestore users sync unavailable:', err);
+        stopUsersListSync();
+      },
+    );
+  }
+
+  function applyUserState(nextUser: User | null): void {
+    user.value = nextUser;
+    if (nextUser && (nextUser.role === 'su' || nextUser.status === 'active')) {
+      startCloudSync();
+    } else {
+      stopCloudSync();
+    }
+
+    if (nextUser?.role === 'su') {
+      startUsersListSync();
+    } else {
+      stopUsersListSync();
+    }
+  }
+
+  function startUserProfileSync(userId: string): void {
+    stopUserProfileSync();
+    unsubscribeUserProfile = subscribeToFirestoreUser(
+      userId,
+      (profile) => {
+        if (profile && user.value?.id === profile.id) {
+          applyUserState(profile);
+        }
+      },
+      (err) => {
+        console.warn('Firestore user profile listener unavailable:', err);
+      },
+    );
+  }
+
   function initializeAuth(): Promise<void> {
     if (!authInitialization) {
       authInitialization = new Promise((resolve) => {
         void completeGoogleRedirectSignIn().catch(() => undefined);
         subscribeToFirebaseUser(
           (firebaseUser) => {
-            user.value = firebaseUser;
-            authReady.value = true;
-            if (firebaseUser) startCloudSync();
-            else stopCloudSync();
-            resolve();
+            if (!firebaseUser) {
+              stopUserProfileSync();
+              applyUserState(null);
+              authReady.value = true;
+              resolve();
+              return;
+            }
+
+            void ensureFirestoreUserProfile(firebaseUser)
+              .then((profile) => {
+                applyUserState(profile);
+                startUserProfileSync(profile.id);
+              })
+              .catch((err) => {
+                console.warn('Could not sync user profile from Firestore:', err);
+                applyUserState(firebaseUser);
+              })
+              .finally(() => {
+                authReady.value = true;
+                resolve();
+              });
           },
           () => {
-            user.value = null;
+            stopUserProfileSync();
+            applyUserState(null);
             authReady.value = true;
-            stopCloudSync();
             resolve();
           },
         );
@@ -155,14 +238,46 @@ export const useWorshipStore = defineStore('worship', () => {
   async function loginWithGoogle(): Promise<boolean> {
     const signedInUser = await signInWithGoogle();
     if (!signedInUser) return false;
-    user.value = signedInUser;
+    try {
+      const profile = await ensureFirestoreUserProfile(signedInUser);
+      applyUserState(profile);
+      startUserProfileSync(profile.id);
+    } catch (err) {
+      console.warn('Could not sync user profile on login:', err);
+      applyUserState(signedInUser);
+    }
     return true;
   }
 
   async function logout(): Promise<void> {
+    stopUserProfileSync();
+    stopUsersListSync();
     stopCloudSync();
     await signOutFromFirebase();
     user.value = null;
+  }
+
+  async function updateUserAccess(userId: string, patch: UserAccessPatch): Promise<void> {
+    await updateFirestoreUser(userId, patch);
+    const index = users.value.findIndex((item) => item.id === userId);
+    if (index >= 0) {
+      users.value[index] = {
+        ...users.value[index]!,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    if (user.value?.id === userId) {
+      applyUserState({
+        ...user.value,
+        ...patch,
+      });
+    }
+  }
+
+  async function removeUserProfile(userId: string): Promise<void> {
+    await deleteFirestoreUser(userId);
+    users.value = users.value.filter((item) => item.id !== userId);
   }
 
   function saveSong(song: Song): void {
@@ -277,7 +392,10 @@ export const useWorshipStore = defineStore('worship', () => {
 
   return {
     user,
+    users,
     authReady,
+    isSuperUser,
+    hasActiveAccess,
     cloudSyncActive,
     songs,
     setLists,
@@ -285,6 +403,8 @@ export const useWorshipStore = defineStore('worship', () => {
     initializeAuth,
     loginWithGoogle,
     logout,
+    updateUserAccess,
+    removeUserProfile,
     saveSong,
     importSongs,
     deleteSong,
