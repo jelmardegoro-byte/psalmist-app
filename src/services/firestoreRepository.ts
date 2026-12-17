@@ -4,14 +4,30 @@ import {
   doc,
   getDoc,
   getFirestore,
+  initializeFirestore,
   onSnapshot,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import type { SetList, Song, User } from '@/models/worship';
 import { firebaseApp, isBootstrapSuperUserEmail } from '@/services/firebaseAuth';
 
-const db = firebaseApp ? getFirestore(firebaseApp) : null;
+function createFirestoreDb() {
+  if (!firebaseApp) return null;
+  try {
+    return initializeFirestore(firebaseApp, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    });
+  } catch {
+    return getFirestore(firebaseApp);
+  }
+}
+
+const db = createFirestoreDb();
 
 const SONGS_COLLECTION = 'songs';
 const SETLISTS_COLLECTION = 'setLists';

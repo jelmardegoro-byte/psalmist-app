@@ -38,6 +38,16 @@
         </nav>
 
         <div class="header-right">
+          <div
+            v-if="!isOnline"
+            class="offline-pill"
+            role="status"
+            aria-label="Offline mode"
+          >
+            <q-icon name="cloud_off" size="15px" />
+            <span class="offline-label">Offline</span>
+            <q-tooltip>Offline mode — cached songs and projector remain available</q-tooltip>
+          </div>
           <q-btn flat no-caps dense class="account-pill" aria-label="Account menu">
             <q-avatar size="26px" class="account-avatar">
               <img
@@ -106,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppFooter from '@/components/AppFooter.vue';
 import { useWorshipStore } from '@/stores/worship';
@@ -115,6 +125,21 @@ const route = useRoute();
 const router = useRouter();
 const store = useWorshipStore();
 const avatarFailed = ref(false);
+const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine);
+
+function updateOnlineStatus(): void {
+  isOnline.value = navigator.onLine;
+}
+
+onMounted(() => {
+  window.addEventListener('online', updateOnlineStatus);
+  window.addEventListener('offline', updateOnlineStatus);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('online', updateOnlineStatus);
+  window.removeEventListener('offline', updateOnlineStatus);
+});
 
 watch(
   () => store.user?.photoURL,
@@ -230,6 +255,20 @@ function logout(): void {
   font-weight: 600;
 }
 
+.offline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(195, 163, 91, 0.16);
+  border: 1px solid rgba(240, 217, 149, 0.3);
+  color: #f0d995;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .account-pill {
   padding: 4px 8px;
   border-radius: 999px;
@@ -320,7 +359,8 @@ function logout(): void {
 
 @media (max-width: 860px) {
   .desktop-nav,
-  .user-name {
+  .user-name,
+  .offline-label {
     display: none;
   }
 

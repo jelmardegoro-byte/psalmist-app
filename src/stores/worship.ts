@@ -3,7 +3,11 @@ import { Notify } from 'quasar';
 import { computed, ref } from 'vue';
 import type { SetList, Song, User } from '@/models/worship';
 import type { DuplicateMode, ParsedSongRow } from '@/utils/songExcel';
-import { setListRepository, songRepository } from '@/services/localRepository';
+import {
+  setListRepository,
+  songRepository,
+  userProfileRepository,
+} from '@/services/localRepository';
 import {
   completeGoogleRedirectSignIn,
   signInWithGoogle,
@@ -190,6 +194,7 @@ export const useWorshipStore = defineStore('worship', () => {
       userId,
       (profile) => {
         if (profile && user.value?.id === profile.id) {
+          userProfileRepository.save(profile);
           applyUserState(profile);
         }
       },
@@ -201,24 +206,28 @@ export const useWorshipStore = defineStore('worship', () => {
 
   async function syncUserProfileWithTimeout(authUser: User): Promise<void> {
     let settled = false;
+    const cachedUser = userProfileRepository.get(authUser.id);
+    const fallbackUser =
+      cachedUser && (authUser.role !== 'su' || cachedUser.role === 'su') ? cachedUser : authUser;
 
     const profilePromise = ensureFirestoreUserProfile(authUser)
       .then((profile) => {
         settled = true;
+        userProfileRepository.save(profile);
         applyUserState(profile);
         startUserProfileSync(profile.id);
       })
       .catch((err) => {
         settled = true;
         console.warn('Could not sync user profile from Firestore:', err);
-        applyUserState(authUser);
+        applyUserState(fallbackUser);
         startUserProfileSync(authUser.id);
       });
 
     const timeoutPromise = new Promise<void>((done) => {
       window.setTimeout(() => {
         if (!settled) {
-          applyUserState(authUser);
+          applyUserState(fallbackUser);
           startUserProfileSync(authUser.id);
         }
         done();
@@ -236,6 +245,7 @@ export const useWorshipStore = defineStore('worship', () => {
           (firebaseUser) => {
             if (!firebaseUser) {
               stopUserProfileSync();
+              userProfileRepository.clear();
               applyUserState(null);
               authReady.value = true;
               resolve();
@@ -249,6 +259,7 @@ export const useWorshipStore = defineStore('worship', () => {
           },
           () => {
             stopUserProfileSync();
+            userProfileRepository.clear();
             applyUserState(null);
             authReady.value = true;
             resolve();
@@ -270,6 +281,7 @@ export const useWorshipStore = defineStore('worship', () => {
     stopUserProfileSync();
     stopUsersListSync();
     stopCloudSync();
+    userProfileRepository.clear();
     await signOutFromFirebase();
     user.value = null;
   }

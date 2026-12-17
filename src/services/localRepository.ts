@@ -1,7 +1,8 @@
-import type { SetList, Song } from '@/models/worship';
+import type { SetList, Song, User } from '@/models/worship';
 
 const SONGS_KEY = 'worship-songs';
 const SETLISTS_KEY = 'worship-setlists';
+const USER_PROFILE_KEY = 'worship-user-profile';
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -24,6 +25,21 @@ export const songRepository = {
 export const setListRepository = {
   list: () => read<SetList[]>(SETLISTS_KEY, []),
   saveAll: (setLists: SetList[]) => write(SETLISTS_KEY, setLists),
+};
+
+export const userProfileRepository = {
+  get: (userId: string): User | null => {
+    const cached = read<User | null>(USER_PROFILE_KEY, null);
+    return cached && cached.id === userId ? cached : null;
+  },
+  save: (user: User): void => write(USER_PROFILE_KEY, user),
+  clear: (): void => {
+    try {
+      localStorage.removeItem(USER_PROFILE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  },
 };
 
 function seedSongs(): Song[] {
