@@ -409,6 +409,7 @@ const projectorState = ref<ProjectorState>(loadProjectorState());
 const sessionId = getOrCreateProjectorSessionId();
 const shareQrDialogOpen = ref(false);
 const shareSyncError = ref('');
+let hasNotifiedCloudSyncError = false;
 
 const shareUrl = computed(() => {
   const resolved = router.resolve({
@@ -500,12 +501,18 @@ function syncState(): void {
     void publishFirestoreProjectorState(sessionId, projectorState.value)
       .then(() => {
         shareSyncError.value = '';
+        hasNotifiedCloudSyncError = false;
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : 'Cloud sync failed.';
-        shareSyncError.value = /permission/i.test(message)
-          ? 'Firestore permission denied — deploy updated firestore.rules to Firebase.'
+        const friendly = /permission/i.test(message)
+          ? 'Firestore permission denied — check firestore.rules or user status.'
           : 'Could not sync live session to cloud.';
+        shareSyncError.value = friendly;
+        if (!hasNotifiedCloudSyncError) {
+          hasNotifiedCloudSyncError = true;
+          Notify.create({ type: 'warning', message: friendly, timeout: 4000 });
+        }
       });
   }
 }

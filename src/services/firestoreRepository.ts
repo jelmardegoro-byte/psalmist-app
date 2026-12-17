@@ -240,7 +240,7 @@ export async function publishFirestoreProjectorState(
 
 export function subscribeToFirestoreProjectorState(
   sessionId: string,
-  onData: (state: ProjectorState) => void,
+  onData: (state: ProjectorState | null) => void,
   onError?: (error: Error) => void,
 ): () => void {
   if (!db || !sessionId) return () => undefined;
@@ -248,7 +248,10 @@ export function subscribeToFirestoreProjectorState(
   return onSnapshot(
     doc(db, PROJECTOR_SESSIONS_COLLECTION, sessionId),
     (snapshot) => {
-      if (!snapshot.exists()) return;
+      if (!snapshot.exists()) {
+        onData(null);
+        return;
+      }
       onData(snapshot.data() as ProjectorState);
     },
     (error) => {

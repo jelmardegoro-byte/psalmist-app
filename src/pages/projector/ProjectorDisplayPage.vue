@@ -166,6 +166,10 @@ onMounted(() => {
     unsubscribeRemote = subscribeToFirestoreProjectorState(
       sessionId.value,
       (next) => {
+        if (!next) {
+          remoteError.value = 'Waiting for host to go live…';
+          return;
+        }
         remoteError.value = '';
         state.value = next;
       },
