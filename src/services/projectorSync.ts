@@ -34,10 +34,46 @@ export const DEFAULT_PROJECTOR_STATE: ProjectorState = {
   updatedAt: 0,
 };
 
+function chunkSectionLines(
+  song: Song,
+  sectionId: string,
+  baseLabel: string,
+  lines: string[],
+  maxLinesPerSlide: number,
+): ProjectorSlide[] {
+  if (maxLinesPerSlide <= 0 || lines.length <= maxLinesPerSlide) {
+    return [
+      {
+        songId: song.id,
+        songTitle: song.title,
+        artist: song.artist,
+        sectionId,
+        sectionLabel: baseLabel,
+        lines,
+      },
+    ];
+  }
+
+  const totalChunks = Math.ceil(lines.length / maxLinesPerSlide);
+  const result: ProjectorSlide[] = [];
+  for (let i = 0; i < totalChunks; i += 1) {
+    const slice = lines.slice(i * maxLinesPerSlide, (i + 1) * maxLinesPerSlide);
+    result.push({
+      songId: song.id,
+      songTitle: song.title,
+      artist: song.artist,
+      sectionId: `${sectionId}__${i + 1}`,
+      sectionLabel: `${baseLabel} (${i + 1}/${totalChunks})`,
+      lines: slice,
+    });
+  }
+  return result;
+}
+
 /**
- * Extracts clean lyric-only slides from a Song, falling back to lyricsRaw if sections are empty.
+ * Extracts clean lyric-only slides from a Song, splitting long sections into readable slides.
  */
-export function buildSongSlides(song: Song): ProjectorSlide[] {
+export function buildSongSlides(song: Song, maxLinesPerSlide = 4): ProjectorSlide[] {
   const sortedSections = [...song.sections].sort((a, b) => a.order - b.order);
   const slides: ProjectorSlide[] = [];
 
@@ -47,14 +83,8 @@ export function buildSongSlides(song: Song): ProjectorSlide[] {
       .filter((text) => text.length > 0);
     if (!lines.length) continue;
 
-    slides.push({
-      songId: song.id,
-      songTitle: song.title,
-      artist: song.artist,
-      sectionId: section.id,
-      sectionLabel: section.sectionLabel?.trim() || section.type,
-      lines,
-    });
+    const baseLabel = section.sectionLabel?.trim() || section.type;
+    slides.push(...chunkSectionLines(song, section.id, baseLabel, lines, maxLinesPerSlide));
   }
 
   if (!slides.length && song.lyricsRaw?.trim()) {
@@ -74,14 +104,9 @@ export function buildSongSlides(song: Song): ProjectorSlide[] {
       const sectionLabel = isHeader ? first.slice(1, -1).trim() : `Slide ${index + 1}`;
       const bodyLines = isHeader ? lines.slice(1) : lines;
       if (!bodyLines.length) return;
-      slides.push({
-        songId: song.id,
-        songTitle: song.title,
-        artist: song.artist,
-        sectionId: `raw-${index + 1}`,
-        sectionLabel,
-        lines: bodyLines,
-      });
+      slides.push(
+        ...chunkSectionLines(song, `raw-${index + 1}`, sectionLabel, bodyLines, maxLinesPerSlide),
+      );
     });
   }
 

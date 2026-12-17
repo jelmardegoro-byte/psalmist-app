@@ -200,6 +200,17 @@
               </q-btn-group>
 
               <q-select
+                v-model="maxLinesPerSlide"
+                outlined
+                dense
+                dark
+                emit-value
+                map-options
+                :options="linesPerSlideOptions"
+                class="lines-select"
+              />
+
+              <q-select
                 v-model="projectorState.theme"
                 outlined
                 dense
@@ -328,7 +339,15 @@ const searchQuery = ref('');
 const selectedSetListId = ref<string | null>(null);
 const queueSongIds = ref<string[]>([]);
 const selectedSongId = ref<string | null>(null);
+const maxLinesPerSlide = ref<number>(4);
 const projectorState = ref<ProjectorState>(loadProjectorState());
+
+const linesPerSlideOptions = [
+  { label: '4 lines / slide', value: 4 },
+  { label: '6 lines / slide', value: 6 },
+  { label: '8 lines / slide', value: 8 },
+  { label: 'Full section', value: 0 },
+];
 
 const themeOptions = [
   { label: 'Midnight', value: 'midnight' },
@@ -360,7 +379,9 @@ const selectedSong = computed(
   () => store.songs.find((song) => song.id === selectedSongId.value) ?? null,
 );
 
-const slides = computed(() => (selectedSong.value ? buildSongSlides(selectedSong.value) : []));
+const slides = computed(() =>
+  selectedSong.value ? buildSongSlides(selectedSong.value, maxLinesPerSlide.value) : [],
+);
 
 const liveSlideIndex = computed(() => {
   const live = projectorState.value.slide;
@@ -390,7 +411,7 @@ function projectSlide(slide: ProjectorSlide): void {
 function selectSong(song: Song, goLiveImmediately: boolean): void {
   selectedSongId.value = song.id;
   if (!goLiveImmediately) return;
-  const songSlides = buildSongSlides(song);
+  const songSlides = buildSongSlides(song, maxLinesPerSlide.value);
   if (!songSlides.length) {
     Notify.create({ type: 'warning', message: `"${song.title}" has no lyrics to project yet.` });
     return;
@@ -718,6 +739,10 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.lines-select {
+  min-width: 138px;
 }
 
 .theme-select {
