@@ -33,14 +33,24 @@
             {{ latestSetList.songs.length === 1 ? 'song' : 'songs' }}
           </div>
         </div>
-        <q-btn
-          color="primary"
-          icon="play_arrow"
-          label="Open"
-          no-caps
-          unelevated
-          @click="router.push({ path: '/setlists', query: { setListId: latestSetList.id } })"
-        />
+        <div class="row q-gutter-sm">
+          <q-btn
+            outline
+            color="primary"
+            icon="present_to_all"
+            label="Project"
+            no-caps
+            @click="router.push({ path: '/project', query: { setListId: latestSetList.id } })"
+          />
+          <q-btn
+            color="primary"
+            icon="play_arrow"
+            label="Open"
+            no-caps
+            unelevated
+            @click="router.push({ path: '/setlists', query: { setListId: latestSetList.id } })"
+          />
+        </div>
       </section>
 
       <div class="menu-grid">

@@ -1,0 +1,223 @@
+<template>
+  <div
+    ref="stageRef"
+    class="projector-stage"
+    :class="[`theme--${state.theme}`, { 'is-blackout': state.blackout, 'cursor-hidden': !controlsVisible }]"
+    @mousemove="revealControls"
+    @dblclick="toggleFullscreen"
+  >
+    <template v-if="!state.blackout">
+      <div v-if="state.slide && !state.cleared" class="slide-container">
+        <div v-if="state.showSongTitle" class="slide-header">
+          <span class="slide-song-title">{{ state.slide.songTitle }}</span>
+          <span class="slide-section-pill">{{ state.slide.sectionLabel }}</span>
+        </div>
+
+        <div class="lyrics-block" :style="lyricsStyle">
+          <p v-for="(line, index) in state.slide.lines" :key="`${state.slide.sectionId}-${index}`" class="lyric-line">
+            {{ line }}
+          </p>
+        </div>
+      </div>
+
+      <div v-else class="standby-mark">
+        <img src="~@/assets/church-logo.png" alt="" class="standby-logo" />
+      </div>
+    </template>
+
+    <div v-show="controlsVisible" class="floating-controls">
+      <q-btn
+        round
+        dense
+        unelevated
+        color="dark"
+        text-color="white"
+        :icon="isFullscreen ? 'fullscreen_exit' : 'fullscreen'"
+        aria-label="Toggle fullscreen"
+        @click.stop="toggleFullscreen"
+      >
+        <q-tooltip>Toggle Fullscreen (F)</q-tooltip>
+      </q-btn>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  loadProjectorState,
+  subscribeToProjectorState,
+  type ProjectorState,
+} from '@/services/projectorSync';
+
+const stageRef = ref<HTMLElement | null>(null);
+const state = ref<ProjectorState>(loadProjectorState());
+const isFullscreen = ref(false);
+const controlsVisible = ref(true);
+
+let hideTimer: ReturnType<typeof setTimeout> | null = null;
+let unsubscribe: (() => void) | null = null;
+
+const lyricsStyle = computed(() => ({
+  '--font-scale': String(state.value.fontSizeScale || 1),
+}));
+
+function revealControls(): void {
+  controlsVisible.value = true;
+  if (hideTimer) clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => {
+    controlsVisible.value = false;
+  }, 2400);
+}
+
+async function toggleFullscreen(): Promise<void> {
+  if (!document.fullscreenElement) {
+    await stageRef.value?.requestFullscreen?.().catch(() => undefined);
+  } else {
+    await document.exitFullscreen?.().catch(() => undefined);
+  }
+}
+
+function handleFullscreenChange(): void {
+  isFullscreen.value = Boolean(document.fullscreenElement);
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (event.key === 'f' || event.key === 'F') {
+    event.preventDefault();
+    void toggleFullscreen();
+  }
+}
+
+onMounted(() => {
+  unsubscribe = subscribeToProjectorState((next) => {
+    state.value = next;
+  });
+  revealControls();
+  document.addEventListener('fullscreenchange', handleFullscreenChange);
+  window.addEventListener('keydown', handleKeydown);
+});
+
+onBeforeUnmount(() => {
+  unsubscribe?.();
+  if (hideTimer) clearTimeout(hideTimer);
+  document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  window.removeEventListener('keydown', handleKeydown);
+});
+</script>
+
+<style scoped>
+.projector-stage {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(28px, 5vw, 72px);
+  color: #ffffff;
+  user-select: none;
+  transition: background 0.25s ease;
+}
+
+.projector-stage.cursor-hidden {
+  cursor: none;
+}
+
+.projector-stage.theme--midnight {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(25, 118, 210, 0.28), transparent 46%),
+    radial-gradient(circle at 80% 80%, rgba(212, 160, 23, 0.16), transparent 44%),
+    linear-gradient(160deg, #040912 0%, #091526 55%, #0e2038 100%);
+}
+
+.projector-stage.theme--obsidian {
+  background: #000000;
+}
+
+.projector-stage.theme--warm-dark {
+  background:
+    radial-gradient(circle at 50% 25%, rgba(212, 160, 23, 0.2), transparent 52%),
+    linear-gradient(170deg, #0c0d12 0%, #171822 100%);
+}
+
+.projector-stage.is-blackout {
+  background: #000000 !important;
+}
+
+.slide-container {
+  width: min(1220px, 100%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(18px, 3vh, 36px);
+}
+
+.slide-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: clamp(0.8rem, 1.4vw, 1.05rem);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.slide-song-title {
+  font-weight: 600;
+}
+
+.slide-section-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(25, 118, 210, 0.38);
+  color: #e3f2fd;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.78em;
+  letter-spacing: 0.06em;
+}
+
+.lyrics-block {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.8vh, 22px);
+}
+
+.lyric-line {
+  margin: 0;
+  font-size: calc(clamp(1.9rem, 4.4vw, 4.2rem) * var(--font-scale, 1));
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  text-shadow:
+    0 4px 22px rgba(0, 0, 0, 0.72),
+    0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.standby-mark {
+  display: grid;
+  place-items: center;
+  opacity: 0.22;
+}
+
+.standby-logo {
+  width: clamp(96px, 14vw, 160px);
+  height: clamp(96px, 14vw, 160px);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.floating-controls {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 10;
+  opacity: 0.88;
+}
+</style>

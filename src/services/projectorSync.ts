@@ -1,0 +1,151 @@
+import type { Song } from '@/models/worship';
+
+export type ProjectorTheme = 'midnight' | 'obsidian' | 'warm-dark';
+
+export interface ProjectorSlide {
+  songId: string;
+  songTitle: string;
+  artist: string;
+  sectionId: string;
+  sectionLabel: string;
+  lines: string[];
+}
+
+export interface ProjectorState {
+  slide: ProjectorSlide | null;
+  cleared: boolean;
+  blackout: boolean;
+  fontSizeScale: number;
+  theme: ProjectorTheme;
+  showSongTitle: boolean;
+  updatedAt: number;
+}
+
+const CHANNEL_NAME = 'psalmist-projector';
+const STORAGE_KEY = 'psalmist_projector_state_v1';
+
+export const DEFAULT_PROJECTOR_STATE: ProjectorState = {
+  slide: null,
+  cleared: false,
+  blackout: false,
+  fontSizeScale: 1,
+  theme: 'midnight',
+  showSongTitle: true,
+  updatedAt: 0,
+};
+
+/**
+ * Extracts clean lyric-only slides from a Song, falling back to lyricsRaw if sections are empty.
+ */
+export function buildSongSlides(song: Song): ProjectorSlide[] {
+  const sortedSections = [...song.sections].sort((a, b) => a.order - b.order);
+  const slides: ProjectorSlide[] = [];
+
+  for (const section of sortedSections) {
+    const lines = section.content
+      .map((line) => line.lyrics.trim())
+      .filter((text) => text.length > 0);
+    if (!lines.length) continue;
+
+    slides.push({
+      songId: song.id,
+      songTitle: song.title,
+      artist: song.artist,
+      sectionId: section.id,
+      sectionLabel: section.sectionLabel?.trim() || section.type,
+      lines,
+    });
+  }
+
+  if (!slides.length && song.lyricsRaw?.trim()) {
+    const blocks = song.lyricsRaw
+      .split(/\r?\n\s*\r?\n/)
+      .map((block) =>
+        block
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean),
+      )
+      .filter((lines) => lines.length > 0);
+
+    blocks.forEach((lines, index) => {
+      const first = lines[0] ?? '';
+      const isHeader = /^\[.*\]$/.test(first);
+      const sectionLabel = isHeader ? first.slice(1, -1).trim() : `Slide ${index + 1}`;
+      const bodyLines = isHeader ? lines.slice(1) : lines;
+      if (!bodyLines.length) return;
+      slides.push({
+        songId: song.id,
+        songTitle: song.title,
+        artist: song.artist,
+        sectionId: `raw-${index + 1}`,
+        sectionLabel,
+        lines: bodyLines,
+      });
+    });
+  }
+
+  return slides;
+}
+
+export function loadProjectorState(): ProjectorState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PROJECTOR_STATE };
+    const parsed = JSON.parse(raw) as Partial<ProjectorState>;
+    return {
+      ...DEFAULT_PROJECTOR_STATE,
+      ...parsed,
+    };
+  } catch {
+    return { ...DEFAULT_PROJECTOR_STATE };
+  }
+}
+
+export function publishProjectorState(state: ProjectorState): void {
+  const payload: ProjectorState = {
+    ...state,
+    updatedAt: Date.now(),
+  };
+
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel(CHANNEL_NAME);
+    channel.postMessage(payload);
+    channel.close();
+  }
+}
+
+export function subscribeToProjectorState(
+  onUpdate: (state: ProjectorState) => void,
+): () => void {
+  let channel: BroadcastChannel | null = null;
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel(CHANNEL_NAME);
+    channel.onmessage = (event: MessageEvent<ProjectorState>) => {
+      if (event.data) onUpdate(event.data);
+    };
+  }
+
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key !== STORAGE_KEY || !event.newValue) return;
+    try {
+      onUpdate(JSON.parse(event.newValue) as ProjectorState);
+    } catch {
+      // Ignore malformed JSON
+    }
+  };
+
+  window.addEventListener('storage', handleStorage);
+
+  return () => {
+    channel?.close();
+    window.removeEventListener('storage', handleStorage);
+  };
+}

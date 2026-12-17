@@ -8,6 +8,11 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/projector',
+    component: () => import('@/pages/projector/ProjectorDisplayPage.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
     children: [
@@ -16,6 +21,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'chord-sheet', component: () => import('@/pages/chord-sheet/ChordSheetPage.vue'), meta: { requiresAuth: true } },
       { path: 'songs', component: () => import('@/pages/song-database/SongDatabasePage.vue'), meta: { requiresAuth: true } },
       { path: 'setlists', component: () => import('@/pages/setlist/SetListBuilderPage.vue'), meta: { requiresAuth: true } },
+      { path: 'project', component: () => import('@/pages/projector/LiveProjectorConsolePage.vue'), meta: { requiresAuth: true } },
       { path: 'history', component: () => import('@/pages/history/SetListHistoryPage.vue'), meta: { requiresAuth: true } },
       { path: 'users', component: () => import('@/pages/users/UserManagementPage.vue'), meta: { requiresAuth: true, requiresSu: true } },
     ],

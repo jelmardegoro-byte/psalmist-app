@@ -139,6 +139,7 @@ const navItems = computed(() => {
     { label: 'Chords', icon: 'music_note', to: '/chord-sheet' },
     { label: 'Songs', icon: 'library_music', to: '/songs' },
     { label: 'Set Lists', icon: 'playlist_add', to: '/setlists' },
+    { label: 'Project', icon: 'present_to_all', to: '/project' },
     { label: 'History', icon: 'history', to: '/history' },
   ];
   if (store.isSuperUser) {

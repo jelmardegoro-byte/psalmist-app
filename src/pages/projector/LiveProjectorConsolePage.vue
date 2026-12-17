@@ -1,0 +1,862 @@
+<template>
+  <q-page>
+    <div class="screen-container projector-console">
+      <section class="console-toolbar">
+        <div class="toolbar-title-group">
+          <span class="toolbar-kicker">LIVE WORSHIP PROJECTION</span>
+          <h1 class="screen-title">Lyrics Projector</h1>
+        </div>
+
+        <div class="toolbar-actions">
+          <q-btn
+            color="primary"
+            icon="open_in_new"
+            label="Open Projector Window"
+            no-caps
+            unelevated
+            @click="openProjectorWindow"
+          />
+
+          <q-btn
+            :color="projectorState.cleared ? 'warning' : 'grey-8'"
+            :text-color="projectorState.cleared ? 'dark' : 'white'"
+            icon="visibility_off"
+            label="Clear (C)"
+            no-caps
+            unelevated
+            @click="toggleClear"
+          />
+
+          <q-btn
+            :color="projectorState.blackout ? 'negative' : 'grey-8'"
+            icon="tv_off"
+            label="Blackout (B)"
+            no-caps
+            unelevated
+            @click="toggleBlackout"
+          />
+        </div>
+      </section>
+
+      <div class="console-grid">
+        <!-- Left column: Instant Search + Lineup -->
+        <section class="panel search-panel">
+          <div class="panel-header">
+            <span class="panel-title">Quick Song &amp; Lyric Search</span>
+            <span class="shortcut-hint">Press / to search</span>
+          </div>
+
+          <q-input
+            ref="searchInputRef"
+            v-model="searchQuery"
+            outlined
+            dense
+            dark
+            clearable
+            placeholder="Type song title, artist, or lyrics..."
+            class="q-mb-sm"
+          >
+            <template #prepend>
+              <q-icon name="search" />
+            </template>
+          </q-input>
+
+          <div class="setlist-loader">
+            <q-select
+              v-model="selectedSetListId"
+              outlined
+              dense
+              dark
+              clearable
+              emit-value
+              map-options
+              :options="setListOptions"
+              label="Load Set List Lineup"
+              class="full-width"
+              @update:model-value="loadSetListQueue"
+            />
+          </div>
+
+          <div v-if="queueSongs.length && !searchQuery.trim()" class="queue-section">
+            <div class="sub-label">
+              <span>CURRENT LINEUP ({{ queueSongs.length }})</span>
+              <q-btn flat dense no-caps size="xs" color="grey-4" label="Clear" @click="queueSongIds = []" />
+            </div>
+            <div class="song-results">
+              <div
+                v-for="song in queueSongs"
+                :key="`q-${song.id}`"
+                class="song-result-item"
+                :class="{ active: selectedSong?.id === song.id }"
+                @click="selectSong(song, false)"
+              >
+                <div class="song-result-copy">
+                  <div class="song-result-title">{{ song.title }}</div>
+                  <div class="song-result-artist">{{ song.artist || 'Unknown artist' }}</div>
+                </div>
+                <q-btn
+                  size="sm"
+                  color="primary"
+                  icon="play_arrow"
+                  label="Go Live"
+                  no-caps
+                  dense
+                  unelevated
+                  @click.stop="selectSong(song, true)"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-label">
+            <span>
+              {{ searchQuery.trim() ? `SEARCH RESULTS (${filteredSongs.length})` : `ALL SONGS (${filteredSongs.length})` }}
+            </span>
+          </div>
+
+          <div class="song-results song-results--scroll">
+            <div
+              v-for="song in filteredSongs"
+              :key="song.id"
+              class="song-result-item"
+              :class="{ active: selectedSong?.id === song.id }"
+              @click="selectSong(song, false)"
+            >
+              <div class="song-result-copy">
+                <div class="song-result-title">{{ song.title }}</div>
+                <div class="song-result-artist">{{ song.artist || 'Unknown artist' }}</div>
+                <div v-if="getLyricMatchSnippet(song)" class="song-lyric-match">
+                  “{{ getLyricMatchSnippet(song) }}”
+                </div>
+              </div>
+              <div class="song-result-btns">
+                <q-btn
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  color="grey-4"
+                  icon="playlist_add"
+                  aria-label="Add to lineup"
+                  @click.stop="addToQueue(song.id)"
+                >
+                  <q-tooltip>Add to lineup</q-tooltip>
+                </q-btn>
+                <q-btn
+                  size="sm"
+                  color="primary"
+                  icon="play_arrow"
+                  label="Go Live"
+                  no-caps
+                  dense
+                  unelevated
+                  @click.stop="selectSong(song, true)"
+                />
+              </div>
+            </div>
+
+            <div v-if="!filteredSongs.length" class="empty-hint">
+              No songs or lyrics matched "{{ searchQuery }}".
+            </div>
+          </div>
+        </section>
+
+        <!-- Right column: Live Preview + Slides -->
+        <section class="panel stage-panel">
+          <div class="preview-header">
+            <div class="live-indicator" :class="{ offline: !projectorState.slide || projectorState.cleared || projectorState.blackout }">
+              <span class="live-dot" />
+              <span>
+                {{
+                  projectorState.blackout
+                    ? 'BLACKOUT'
+                    : projectorState.cleared
+                      ? 'SCREEN CLEARED'
+                      : projectorState.slide
+                        ? 'LIVE ON PROJECTOR'
+                        : 'STANDBY'
+                }}
+              </span>
+            </div>
+
+            <div class="preview-controls">
+              <q-btn-group unelevated>
+                <q-btn
+                  dense
+                  no-caps
+                  color="grey-9"
+                  icon="text_decrease"
+                  aria-label="Decrease font size"
+                  @click="adjustFontScale(-0.1)"
+                />
+                <q-btn
+                  dense
+                  no-caps
+                  color="grey-9"
+                  icon="text_increase"
+                  aria-label="Increase font size"
+                  @click="adjustFontScale(0.1)"
+                />
+              </q-btn-group>
+
+              <q-select
+                v-model="projectorState.theme"
+                outlined
+                dense
+                dark
+                emit-value
+                map-options
+                :options="themeOptions"
+                class="theme-select"
+                @update:model-value="syncState"
+              />
+
+              <q-toggle
+                v-model="projectorState.showSongTitle"
+                dense
+                dark
+                label="Title"
+                @update:model-value="syncState"
+              />
+            </div>
+          </div>
+
+          <div
+            class="live-preview-box"
+            :class="[`theme--${projectorState.theme}`, { 'is-blackout': projectorState.blackout }]"
+          >
+            <template v-if="!projectorState.blackout">
+              <div v-if="projectorState.slide && !projectorState.cleared" class="preview-slide">
+                <div v-if="projectorState.showSongTitle" class="preview-slide-meta">
+                  {{ projectorState.slide.songTitle }} · {{ projectorState.slide.sectionLabel }}
+                </div>
+                <div class="preview-lines">
+                  <p v-for="(line, idx) in projectorState.slide.lines" :key="idx">
+                    {{ line }}
+                  </p>
+                </div>
+              </div>
+              <div v-else class="preview-standby">
+                {{ projectorState.cleared ? 'Lyrics Cleared (Background Only)' : 'Select a song or slide to project' }}
+              </div>
+            </template>
+            <div v-else class="preview-standby">Screen Blackout Active</div>
+          </div>
+
+          <div class="slide-nav-bar">
+            <div class="selected-song-heading">
+              <template v-if="selectedSong">
+                <strong>{{ selectedSong.title }}</strong>
+                <span class="text-grey-4"> · {{ slides.length }} {{ slides.length === 1 ? 'slide' : 'slides' }}</span>
+              </template>
+              <template v-else>
+                <span class="text-grey-4">Select a song on the left</span>
+              </template>
+            </div>
+
+            <div class="nav-buttons">
+              <q-btn
+                outline
+                no-caps
+                color="grey-3"
+                icon="chevron_left"
+                label="Prev (←)"
+                :disable="!canGoPrev"
+                @click="goPrevSlide"
+              />
+              <q-btn
+                color="primary"
+                unelevated
+                no-caps
+                icon-right="chevron_right"
+                label="Next (→)"
+                :disable="!canGoNext"
+                @click="goNextSlide"
+              />
+            </div>
+          </div>
+
+          <div v-if="slides.length" class="slides-grid">
+            <button
+              v-for="(slide, index) in slides"
+              :key="slide.sectionId"
+              type="button"
+              class="slide-card"
+              :class="{ 'is-live': isSlideLive(slide) }"
+              @click="projectSlide(slide)"
+            >
+              <div class="slide-card-top">
+                <span class="slide-card-badge">{{ index + 1 }}. {{ slide.sectionLabel }}</span>
+                <span v-if="isSlideLive(slide)" class="slide-live-tag">LIVE</span>
+              </div>
+              <div class="slide-card-lyrics">
+                <div v-for="(line, lIdx) in slide.lines" :key="lIdx">{{ line }}</div>
+              </div>
+            </button>
+          </div>
+
+          <div v-else-if="selectedSong" class="empty-hint q-mt-md">
+            This song has no lyric sections yet. Add lyrics in the Song Database to project it.
+          </div>
+        </section>
+      </div>
+    </div>
+  </q-page>
+</template>
+
+<script setup lang="ts">
+import { QInput, Notify } from 'quasar';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import type { Song } from '@/models/worship';
+import {
+  buildSongSlides,
+  loadProjectorState,
+  publishProjectorState,
+  type ProjectorSlide,
+  type ProjectorState,
+} from '@/services/projectorSync';
+import { useWorshipStore } from '@/stores/worship';
+import { matchesSongQuery } from '@/utils/songSearch';
+
+const route = useRoute();
+const router = useRouter();
+const store = useWorshipStore();
+
+const searchInputRef = ref<InstanceType<typeof QInput> | null>(null);
+const searchQuery = ref('');
+const selectedSetListId = ref<string | null>(null);
+const queueSongIds = ref<string[]>([]);
+const selectedSongId = ref<string | null>(null);
+const projectorState = ref<ProjectorState>(loadProjectorState());
+
+const themeOptions = [
+  { label: 'Midnight', value: 'midnight' },
+  { label: 'Pure Black', value: 'obsidian' },
+  { label: 'Warm Dark', value: 'warm-dark' },
+];
+
+const setListOptions = computed(() =>
+  store.setLists.map((item) => ({
+    label: `${item.title} (${item.serviceDate})`,
+    value: item.id,
+  })),
+);
+
+const queueSongs = computed(() =>
+  queueSongIds.value
+    .map((id) => store.songs.find((song) => song.id === id))
+    .filter((song): song is Song => Boolean(song)),
+);
+
+const filteredSongs = computed(() =>
+  store.songs
+    .filter((song) => matchesSongQuery(song, searchQuery.value))
+    .slice()
+    .sort((a, b) => a.title.localeCompare(b.title)),
+);
+
+const selectedSong = computed(
+  () => store.songs.find((song) => song.id === selectedSongId.value) ?? null,
+);
+
+const slides = computed(() => (selectedSong.value ? buildSongSlides(selectedSong.value) : []));
+
+const liveSlideIndex = computed(() => {
+  const live = projectorState.value.slide;
+  if (!live || !selectedSong.value || live.songId !== selectedSong.value.id) return -1;
+  return slides.value.findIndex((item) => item.sectionId === live.sectionId);
+});
+
+const canGoPrev = computed(() => liveSlideIndex.value > 0);
+const canGoNext = computed(
+  () => slides.value.length > 0 && liveSlideIndex.value < slides.value.length - 1,
+);
+
+function syncState(): void {
+  publishProjectorState(projectorState.value);
+}
+
+function projectSlide(slide: ProjectorSlide): void {
+  projectorState.value = {
+    ...projectorState.value,
+    slide,
+    cleared: false,
+    blackout: false,
+  };
+  syncState();
+}
+
+function selectSong(song: Song, goLiveImmediately: boolean): void {
+  selectedSongId.value = song.id;
+  if (!goLiveImmediately) return;
+  const songSlides = buildSongSlides(song);
+  if (!songSlides.length) {
+    Notify.create({ type: 'warning', message: `"${song.title}" has no lyrics to project yet.` });
+    return;
+  }
+  projectSlide(songSlides[0]!);
+}
+
+function addToQueue(songId: string): void {
+  if (!queueSongIds.value.includes(songId)) {
+    queueSongIds.value.push(songId);
+    Notify.create({ type: 'positive', message: 'Added to current lineup', timeout: 1500 });
+  }
+}
+
+function loadSetListQueue(setListId: string | null): void {
+  if (!setListId) {
+    queueSongIds.value = [];
+    return;
+  }
+  const found = store.setLists.find((item) => item.id === setListId);
+  if (!found) return;
+  queueSongIds.value = [...found.songs]
+    .sort((a, b) => a.order - b.order)
+    .map((item) => item.songId);
+  const firstSong = queueSongs.value[0];
+  if (firstSong) {
+    selectedSongId.value = firstSong.id;
+  }
+}
+
+function isSlideLive(slide: ProjectorSlide): boolean {
+  const live = projectorState.value.slide;
+  return Boolean(
+    live &&
+      !projectorState.value.cleared &&
+      !projectorState.value.blackout &&
+      live.songId === slide.songId &&
+      live.sectionId === slide.sectionId,
+  );
+}
+
+function goPrevSlide(): void {
+  if (!canGoPrev.value) return;
+  const prev = slides.value[liveSlideIndex.value - 1];
+  if (prev) projectSlide(prev);
+}
+
+function goNextSlide(): void {
+  if (!slides.value.length) return;
+  const nextIndex = liveSlideIndex.value < 0 ? 0 : liveSlideIndex.value + 1;
+  const next = slides.value[nextIndex];
+  if (next) projectSlide(next);
+}
+
+function toggleClear(): void {
+  projectorState.value = {
+    ...projectorState.value,
+    cleared: !projectorState.value.cleared,
+    blackout: false,
+  };
+  syncState();
+}
+
+function toggleBlackout(): void {
+  projectorState.value = {
+    ...projectorState.value,
+    blackout: !projectorState.value.blackout,
+  };
+  syncState();
+}
+
+function adjustFontScale(delta: number): void {
+  const next = Math.min(1.6, Math.max(0.7, Number((projectorState.value.fontSizeScale + delta).toFixed(2))));
+  projectorState.value = {
+    ...projectorState.value,
+    fontSizeScale: next,
+  };
+  syncState();
+}
+
+function openProjectorWindow(): void {
+  const resolved = router.resolve('/projector');
+  window.open(resolved.href, 'psalmist-projector-window', 'noopener');
+}
+
+function getLyricMatchSnippet(song: Song): string {
+  const query = searchQuery.value.trim().toLowerCase();
+  if (!query || song.title.toLowerCase().includes(query)) return '';
+  for (const section of song.sections) {
+    for (const line of section.content) {
+      if (line.lyrics.toLowerCase().includes(query)) {
+        return line.lyrics.trim();
+      }
+    }
+  }
+  return '';
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null;
+  const isTyping =
+    target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+
+  if (event.key === '/' && !isTyping) {
+    event.preventDefault();
+    searchInputRef.value?.focus();
+    return;
+  }
+
+  if (isTyping) return;
+
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'PageDown') {
+    event.preventDefault();
+    goNextSlide();
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'PageUp') {
+    event.preventDefault();
+    goPrevSlide();
+  } else if (event.key === 'c' || event.key === 'C') {
+    event.preventDefault();
+    toggleClear();
+  } else if (event.key === 'b' || event.key === 'B') {
+    event.preventDefault();
+    toggleBlackout();
+  }
+}
+
+onMounted(() => {
+  const songIdParam = typeof route.query.songId === 'string' ? route.query.songId : '';
+  const setListIdParam = typeof route.query.setListId === 'string' ? route.query.setListId : '';
+
+  if (setListIdParam) {
+    selectedSetListId.value = setListIdParam;
+    loadSetListQueue(setListIdParam);
+  }
+  if (songIdParam) {
+    const song = store.songs.find((item) => item.id === songIdParam);
+    if (song) selectSong(song, false);
+  } else if (!selectedSongId.value && projectorState.value.slide?.songId) {
+    selectedSongId.value = projectorState.value.slide.songId;
+  }
+
+  window.addEventListener('keydown', handleKeydown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown);
+});
+</script>
+
+<style scoped>
+.console-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.toolbar-kicker {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #82b1ff;
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.console-grid {
+  display: grid;
+  grid-template-columns: minmax(290px, 380px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.panel {
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(13, 27, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.panel-title {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: #f3f7fb;
+}
+
+.shortcut-hint {
+  font-size: 0.74rem;
+  color: #8ea4ba;
+}
+
+.setlist-loader {
+  margin-bottom: 12px;
+}
+
+.sub-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #8ea4ba;
+  margin: 10px 0 8px;
+}
+
+.song-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.song-results--scroll {
+  max-height: 430px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.song-result-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.song-result-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.song-result-item.active {
+  border-color: rgba(100, 181, 246, 0.6);
+  background: rgba(25, 118, 210, 0.16);
+}
+
+.song-result-copy {
+  min-width: 0;
+}
+
+.song-result-title {
+  font-weight: 600;
+  color: #f4f7fb;
+  font-size: 0.9rem;
+}
+
+.song-result-artist {
+  font-size: 0.76rem;
+  color: #96abc0;
+}
+
+.song-lyric-match {
+  margin-top: 3px;
+  font-size: 0.75rem;
+  color: #90caf9;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-result-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.preview-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  background: rgba(76, 175, 80, 0.18);
+  color: #81c784;
+  border: 1px solid rgba(129, 199, 132, 0.35);
+}
+
+.live-indicator.offline {
+  background: rgba(255, 255, 255, 0.06);
+  color: #b0bec5;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-select {
+  min-width: 126px;
+}
+
+.live-preview-box {
+  aspect-ratio: 16 / 7;
+  min-height: 170px;
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-bottom: 14px;
+}
+
+.live-preview-box.theme--midnight {
+  background: linear-gradient(160deg, #050b16 0%, #0d1f38 100%);
+}
+
+.live-preview-box.theme--obsidian {
+  background: #000000;
+}
+
+.live-preview-box.theme--warm-dark {
+  background: linear-gradient(170deg, #0d0e14 0%, #1a1b26 100%);
+}
+
+.live-preview-box.is-blackout {
+  background: #000000 !important;
+}
+
+.preview-slide-meta {
+  font-size: 0.74rem;
+  color: #9bb4cc;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.preview-lines p {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.preview-standby {
+  color: #7d93a8;
+  font-size: 0.9rem;
+}
+
+.slide-nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.nav-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.slides-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.slide-card {
+  text-align: left;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e6eef6;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.slide-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(130, 177, 255, 0.4);
+}
+
+.slide-card.is-live {
+  background: rgba(25, 118, 210, 0.22);
+  border-color: #64b5f6;
+  box-shadow: 0 0 0 1px rgba(100, 181, 246, 0.35);
+}
+
+.slide-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.slide-card-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #90caf9;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.slide-live-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: #4caf50;
+  color: #061409;
+}
+
+.slide-card-lyrics {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #e4edf5;
+}
+
+.empty-hint {
+  padding: 18px;
+  text-align: center;
+  color: #8ea4ba;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 960px) {
+  .console-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
