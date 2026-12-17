@@ -23,6 +23,19 @@ export interface ProjectorState {
 
 const CHANNEL_NAME = 'psalmist-projector';
 const STORAGE_KEY = 'psalmist_projector_state_v1';
+const SESSION_ID_KEY = 'psalmist_projector_session_id_v1';
+
+export function getOrCreateProjectorSessionId(): string {
+  try {
+    const existing = localStorage.getItem(SESSION_ID_KEY)?.trim();
+    if (existing) return existing;
+    const created = Math.random().toString(36).slice(2, 10);
+    localStorage.setItem(SESSION_ID_KEY, created);
+    return created;
+  } catch {
+    return Math.random().toString(36).slice(2, 10);
+  }
+}
 
 export const DEFAULT_PROJECTOR_STATE: ProjectorState = {
   slide: null,

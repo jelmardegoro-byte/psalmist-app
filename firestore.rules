@@ -58,5 +58,10 @@ service cloud.firestore {
     match /setLists/{setListId} {
       allow read, write: if isActiveUser() || isSu();
     }
+
+    match /projectorSessions/{sessionId} {
+      allow read: if true;
+      allow write: if isActiveUser() || isSu();
+    }
   }
 }

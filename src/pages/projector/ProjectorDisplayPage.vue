@@ -44,21 +44,33 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { subscribeToFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
+  DEFAULT_PROJECTOR_STATE,
   loadProjectorState,
   subscribeToProjectorState,
   type ProjectorState,
 } from '@/services/projectorSync';
 
+const route = useRoute();
+const sessionId = computed(() => {
+  const raw = route.query.session;
+  return typeof raw === 'string' ? raw.trim() : '';
+});
+
 const stageRef = ref<HTMLElement | null>(null);
 const slideContainerRef = ref<HTMLElement | null>(null);
-const state = ref<ProjectorState>(loadProjectorState());
+const state = ref<ProjectorState>(
+  sessionId.value ? { ...DEFAULT_PROJECTOR_STATE } : loadProjectorState(),
+);
 const isFullscreen = ref(false);
 const controlsVisible = ref(true);
 const fitMultiplier = ref(1);
 
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribe: (() => void) | null = null;
+let unsubscribeRemote: (() => void) | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
 const lyricsStyle = computed(() => ({
@@ -144,8 +156,15 @@ watch(
 
 onMounted(() => {
   unsubscribe = subscribeToProjectorState((next) => {
-    state.value = next;
+    if (!sessionId.value) {
+      state.value = next;
+    }
   });
+  if (sessionId.value) {
+    unsubscribeRemote = subscribeToFirestoreProjectorState(sessionId.value, (next) => {
+      state.value = next;
+    });
+  }
   revealControls();
   void fitSlideToViewport();
   if (stageRef.value && typeof ResizeObserver !== 'undefined') {
@@ -160,6 +179,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   unsubscribe?.();
+  unsubscribeRemote?.();
   resizeObserver?.disconnect();
   if (hideTimer) clearTimeout(hideTimer);
   document.removeEventListener('fullscreenchange', handleFullscreenChange);

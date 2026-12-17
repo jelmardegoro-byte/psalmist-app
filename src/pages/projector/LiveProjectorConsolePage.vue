@@ -18,6 +18,15 @@
           />
 
           <q-btn
+            color="secondary"
+            icon="qr_code_2"
+            label="Share Live QR"
+            no-caps
+            unelevated
+            @click="openShareQrDialog"
+          />
+
+          <q-btn
             :color="projectorState.cleared ? 'warning' : 'grey-8'"
             :text-color="projectorState.cleared ? 'dark' : 'white'"
             icon="visibility_off"
@@ -312,16 +321,60 @@
         </section>
       </div>
     </div>
+
+    <q-dialog v-model="shareQrDialogOpen">
+      <q-card class="dark-dialog-card qr-dialog-card">
+        <q-card-section class="row items-center justify-between q-pb-sm">
+          <div>
+            <div class="text-subtitle1 text-weight-bold">Share Live Lyrics</div>
+            <div class="text-caption text-grey-4">
+              Scan with any phone to follow live slides in real time
+            </div>
+          </div>
+          <q-btn v-close-popup flat round dense icon="close" aria-label="Close dialog" />
+        </q-card-section>
+
+        <q-card-section class="column items-center q-pt-sm q-pb-md">
+          <div class="qr-frame">
+            <img v-if="qrDataUrl" :src="qrDataUrl" alt="QR code for live lyrics" class="qr-image" />
+            <q-spinner v-else color="primary" size="36px" />
+          </div>
+
+          <div class="qr-url-box q-mt-md">
+            {{ shareUrl }}
+          </div>
+
+          <div class="text-caption text-grey-5 text-center q-mt-xs">
+            Requires internet on viewer devices to receive live updates.
+          </div>
+        </q-card-section>
+
+        <q-card-actions align="right" class="q-px-md q-pb-md">
+          <q-btn v-close-popup flat no-caps color="grey-4" label="Close" />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            icon="content_copy"
+            label="Copy Link"
+            @click="copyShareUrl"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
 <script setup lang="ts">
+import QRCode from 'qrcode';
 import { QInput, Notify } from 'quasar';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Song } from '@/models/worship';
+import { publishFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
   buildSongSlides,
+  getOrCreateProjectorSessionId,
   loadProjectorState,
   publishProjectorState,
   type ProjectorSlide,
@@ -341,6 +394,19 @@ const queueSongIds = ref<string[]>([]);
 const selectedSongId = ref<string | null>(null);
 const maxLinesPerSlide = ref<number>(4);
 const projectorState = ref<ProjectorState>(loadProjectorState());
+const sessionId = getOrCreateProjectorSessionId();
+const shareQrDialogOpen = ref(false);
+const qrDataUrl = ref('');
+
+const shareUrl = computed(() => {
+  const resolved = router.resolve({
+    path: '/projector',
+    query: { session: sessionId },
+  });
+  return typeof window === 'undefined'
+    ? resolved.href
+    : new URL(resolved.href, window.location.origin).toString();
+});
 
 const linesPerSlideOptions = [
   { label: '4 lines / slide', value: 4 },
@@ -396,6 +462,35 @@ const canGoNext = computed(
 
 function syncState(): void {
   publishProjectorState(projectorState.value);
+  if (store.user) {
+    void publishFirestoreProjectorState(sessionId, projectorState.value).catch(() => undefined);
+  }
+}
+
+async function openShareQrDialog(): Promise<void> {
+  shareQrDialogOpen.value = true;
+  syncState();
+  try {
+    qrDataUrl.value = await QRCode.toDataURL(shareUrl.value, {
+      width: 220,
+      margin: 2,
+      color: {
+        dark: '#071d30',
+        light: '#ffffff',
+      },
+    });
+  } catch {
+    Notify.create({ type: 'negative', message: 'Could not generate QR code.' });
+  }
+}
+
+async function copyShareUrl(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value);
+    Notify.create({ type: 'positive', message: 'Live lyrics link copied', timeout: 1800 });
+  } catch {
+    Notify.create({ type: 'warning', message: 'Could not copy link automatically.' });
+  }
 }
 
 function projectSlide(slide: ProjectorSlide): void {
@@ -882,6 +977,40 @@ onBeforeUnmount(() => {
   text-align: center;
   color: #8ea4ba;
   font-size: 0.88rem;
+}
+
+.qr-dialog-card {
+  width: 100%;
+  max-width: 380px;
+}
+
+.qr-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 228px;
+  height: 228px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.qr-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qr-url-box {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(7, 29, 48, 0.7);
+  border: 1px solid #214561;
+  color: #b8c8d4;
+  font-size: 0.74rem;
+  word-break: break-all;
+  text-align: center;
 }
 
 @media (max-width: 960px) {

@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { SetList, Song, User } from '@/models/worship';
+import type { ProjectorState } from '@/services/projectorSync';
 import { firebaseApp, isBootstrapSuperUserEmail } from '@/services/firebaseAuth';
 
 function createFirestoreDb() {
@@ -32,6 +33,7 @@ const db = createFirestoreDb();
 const SONGS_COLLECTION = 'songs';
 const SETLISTS_COLLECTION = 'setLists';
 const USERS_COLLECTION = 'users';
+const PROJECTOR_SESSIONS_COLLECTION = 'projectorSessions';
 
 export type UserAccessPatch = Partial<
   Pick<
@@ -223,4 +225,34 @@ export async function upsertFirestoreSetList(setList: SetList): Promise<void> {
 export async function deleteFirestoreSetList(setListId: string): Promise<void> {
   if (!db) return;
   await deleteDoc(doc(db, SETLISTS_COLLECTION, setListId));
+}
+
+export async function publishFirestoreProjectorState(
+  sessionId: string,
+  state: ProjectorState,
+): Promise<void> {
+  if (!db || !sessionId) return;
+  await setDoc(doc(db, PROJECTOR_SESSIONS_COLLECTION, sessionId), {
+    ...state,
+    updatedAt: Date.now(),
+  });
+}
+
+export function subscribeToFirestoreProjectorState(
+  sessionId: string,
+  onData: (state: ProjectorState) => void,
+  onError?: (error: Error) => void,
+): () => void {
+  if (!db || !sessionId) return () => undefined;
+
+  return onSnapshot(
+    doc(db, PROJECTOR_SESSIONS_COLLECTION, sessionId),
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      onData(snapshot.data() as ProjectorState);
+    },
+    (error) => {
+      onError?.(error);
+    },
+  );
 }
