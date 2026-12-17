@@ -10,7 +10,6 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/projector',
     component: () => import('@/pages/projector/ProjectorDisplayPage.vue'),
-    meta: { requiresAuth: true },
   },
   {
     path: '/',

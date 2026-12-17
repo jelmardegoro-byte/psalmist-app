@@ -7,11 +7,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import WorshipLoader from '@/components/WorshipLoader.vue';
 import { useWorshipStore } from '@/stores/worship';
 
 const store = useWorshipStore();
+const route = useRoute();
 const router = useRouter();
 const isRouting = ref(false);
 const initialSplash = ref(true);
@@ -34,7 +35,9 @@ router.onError(() => {
   isRouting.value = false;
 });
 
-const showLoader = computed(() => initialSplash.value || !store.authReady || isRouting.value);
+const showLoader = computed(
+  () => route.path !== '/projector' && (initialSplash.value || !store.authReady || isRouting.value),
+);
 </script>
 
 <style scoped>
