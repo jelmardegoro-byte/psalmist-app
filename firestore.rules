@@ -22,8 +22,18 @@ service cloud.firestore {
       return hasUserDoc() && userData().status == 'active';
     }
 
+    function isBootstrapSu() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'jelmariceberg@gmail.com';
+    }
+
     function isSu() {
-      return hasUserDoc() && userData().role == 'su' && userData().status == 'active';
+      return isBootstrapSu() || (
+        hasUserDoc() &&
+        userData().role == 'su' &&
+        userData().status == 'active'
+      );
     }
 
     match /users/{userId} {

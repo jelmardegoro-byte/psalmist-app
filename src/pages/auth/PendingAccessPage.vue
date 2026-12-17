@@ -105,7 +105,9 @@ async function handleLogout(): Promise<void> {
 .pending-page {
   position: relative;
   overflow: hidden;
-  padding: 32px 16px 64px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px 16px 24px;
   background:
     radial-gradient(circle at 18% 15%, rgba(25, 118, 210, 0.24), transparent 44%),
     radial-gradient(circle at 84% 18%, rgba(212, 160, 23, 0.16), transparent 36%),

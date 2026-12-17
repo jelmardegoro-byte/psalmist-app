@@ -11,6 +11,23 @@
         </div>
       </section>
 
+      <q-banner
+        v-if="store.usersSyncError"
+        rounded
+        class="bg-red-10 text-red-1 q-mb-md"
+      >
+        <template #avatar>
+          <q-icon name="error_outline" color="red-3" />
+        </template>
+        <div>
+          <strong>Firestore users sync failed:</strong> {{ store.usersSyncError }}
+          <div class="text-caption text-red-2 q-mt-xs">
+            Make sure <code>firestore.rules</code> is published in Firebase Console → Firestore
+            Database → Rules.
+          </div>
+        </div>
+      </q-banner>
+
       <section class="kpi-grid" aria-label="User summary">
         <div class="kpi-card">
           <span class="kpi-label">Total Users</span>

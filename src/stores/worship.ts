@@ -46,6 +46,7 @@ const DEFAULT_THEMES = [
 export const useWorshipStore = defineStore('worship', () => {
   const user = ref<User | null>(null);
   const users = ref<User[]>([]);
+  const usersSyncError = ref('');
   const authReady = ref(false);
   const isSuperUser = computed(() => user.value?.role === 'su');
   const hasActiveAccess = computed(() =>
@@ -154,12 +155,15 @@ export const useWorshipStore = defineStore('worship', () => {
 
   function startUsersListSync(): void {
     if (unsubscribeUsersList) return;
+    usersSyncError.value = '';
     unsubscribeUsersList = subscribeToFirestoreUsers(
       (cloudUsers) => {
+        usersSyncError.value = '';
         users.value = cloudUsers;
       },
       (err) => {
         console.warn('Firestore users sync unavailable:', err);
+        usersSyncError.value = err.message || 'Could not load users from Firestore.';
         stopUsersListSync();
       },
     );
@@ -406,6 +410,7 @@ export const useWorshipStore = defineStore('worship', () => {
   return {
     user,
     users,
+    usersSyncError,
     authReady,
     isSuperUser,
     hasActiveAccess,
