@@ -7,7 +7,7 @@
     @dblclick="toggleFullscreen"
   >
     <template v-if="!state.blackout">
-      <div v-if="state.slide && !state.cleared" class="slide-container">
+      <div v-if="state.slide && !state.cleared" ref="slideContainerRef" class="slide-container">
         <div v-if="state.showSongTitle" class="slide-header">
           <span class="slide-song-title">{{ state.slide.songTitle }}</span>
           <span class="slide-section-pill">{{ state.slide.sectionLabel }}</span>
@@ -43,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   loadProjectorState,
   subscribeToProjectorState,
@@ -51,16 +51,54 @@ import {
 } from '@/services/projectorSync';
 
 const stageRef = ref<HTMLElement | null>(null);
+const slideContainerRef = ref<HTMLElement | null>(null);
 const state = ref<ProjectorState>(loadProjectorState());
 const isFullscreen = ref(false);
 const controlsVisible = ref(true);
+const fitMultiplier = ref(1);
 
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribe: (() => void) | null = null;
+let resizeObserver: ResizeObserver | null = null;
 
 const lyricsStyle = computed(() => ({
-  '--font-scale': String(state.value.fontSizeScale || 1),
+  '--font-scale': String((state.value.fontSizeScale || 1) * fitMultiplier.value),
 }));
+
+async function fitSlideToViewport(): Promise<void> {
+  fitMultiplier.value = 1;
+  await nextTick();
+
+  const stage = stageRef.value;
+  const container = slideContainerRef.value;
+  if (!stage || !container) return;
+
+  const style = window.getComputedStyle(stage);
+  const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  const maxHeight = stage.clientHeight - padY;
+  const maxWidth = stage.clientWidth - padX;
+
+  if (maxHeight <= 0 || maxWidth <= 0) return;
+
+  let low = 0.35;
+  let high = 1;
+  if (container.scrollHeight <= maxHeight && container.scrollWidth <= maxWidth) {
+    return;
+  }
+
+  for (let i = 0; i < 8; i += 1) {
+    const mid = (low + high) / 2;
+    fitMultiplier.value = mid;
+    await nextTick();
+    if (container.scrollHeight <= maxHeight && container.scrollWidth <= maxWidth) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  fitMultiplier.value = Number(low.toFixed(3));
+}
 
 function revealControls(): void {
   controlsVisible.value = true;
@@ -89,17 +127,40 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
+watch(
+  () => [
+    state.value.slide?.songId,
+    state.value.slide?.sectionId,
+    state.value.slide?.lines.length,
+    state.value.fontSizeScale,
+    state.value.showSongTitle,
+    state.value.cleared,
+    state.value.blackout,
+  ],
+  () => {
+    void fitSlideToViewport();
+  },
+);
+
 onMounted(() => {
   unsubscribe = subscribeToProjectorState((next) => {
     state.value = next;
   });
   revealControls();
+  void fitSlideToViewport();
+  if (stageRef.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      void fitSlideToViewport();
+    });
+    resizeObserver.observe(stageRef.value);
+  }
   document.addEventListener('fullscreenchange', handleFullscreenChange);
   window.addEventListener('keydown', handleKeydown);
 });
 
 onBeforeUnmount(() => {
   unsubscribe?.();
+  resizeObserver?.disconnect();
   if (hideTimer) clearTimeout(hideTimer);
   document.removeEventListener('fullscreenchange', handleFullscreenChange);
   window.removeEventListener('keydown', handleKeydown);
@@ -115,7 +176,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(28px, 5vw, 72px);
+  padding: clamp(24px, 4.5vh, 64px) clamp(28px, 5vw, 80px);
   color: #ffffff;
   user-select: none;
   transition: background 0.25s ease;
@@ -190,11 +251,12 @@ onBeforeUnmount(() => {
 
 .lyric-line {
   margin: 0;
-  font-size: calc(clamp(1.9rem, 4.4vw, 4.2rem) * var(--font-scale, 1));
+  font-size: calc(clamp(1.6rem, min(4.2vw, 7.2vh), 4.2rem) * var(--font-scale, 1));
   font-weight: 700;
   line-height: 1.24;
   letter-spacing: -0.01em;
   color: #ffffff;
+  overflow-wrap: anywhere;
   text-shadow:
     0 4px 22px rgba(0, 0, 0, 0.72),
     0 1px 4px rgba(0, 0, 0, 0.85);

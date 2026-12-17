@@ -463,7 +463,7 @@ function toggleBlackout(): void {
 }
 
 function adjustFontScale(delta: number): void {
-  const next = Math.min(1.6, Math.max(0.7, Number((projectorState.value.fontSizeScale + delta).toFixed(2))));
+  const next = Math.min(2.2, Math.max(0.5, Number((projectorState.value.fontSizeScale + delta).toFixed(2))));
   projectorState.value = {
     ...projectorState.value,
     fontSizeScale: next,
