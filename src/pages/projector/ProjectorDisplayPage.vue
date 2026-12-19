@@ -317,16 +317,13 @@ onBeforeUnmount(() => {
   color: #ffe082;
   font-size: 0.85rem;
 }
-  display: grid;
-  place-items: center;
-  opacity: 0.22;
-}
 
 .standby-logo {
   width: clamp(96px, 14vw, 160px);
   height: clamp(96px, 14vw, 160px);
   border-radius: 50%;
   object-fit: cover;
+  opacity: 0.22;
 }
 
 .floating-controls {
