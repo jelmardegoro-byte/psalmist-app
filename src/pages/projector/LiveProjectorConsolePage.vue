@@ -5,13 +5,14 @@
         <div class="toolbar-title-group">
           <span class="toolbar-kicker">LIVE WORSHIP PROJECTION</span>
           <h1 class="screen-title">Lyrics Projector</h1>
+          <p class="toolbar-subtitle">Choose a song, then send each slide to the screen.</p>
         </div>
 
         <div class="toolbar-actions">
           <q-btn
             color="primary"
             icon="open_in_new"
-            label="Open Projector Window"
+            label="Open Display"
             no-caps
             unelevated
             @click="openProjectorWindow"
@@ -21,7 +22,7 @@
             outline
             color="amber-4"
             icon="qr_code_2"
-            label="Share Live QR"
+            label="Share Live View"
             no-caps
             @click="openShareQrDialog"
           />
@@ -30,20 +31,24 @@
             :color="projectorState.cleared ? 'warning' : 'grey-8'"
             :text-color="projectorState.cleared ? 'dark' : 'white'"
             icon="visibility_off"
-            label="Clear (C)"
+            label="Clear Lyrics"
             no-caps
             unelevated
             @click="toggleClear"
-          />
+          >
+            <q-tooltip>Clear lyrics · C</q-tooltip>
+          </q-btn>
 
           <q-btn
             :color="projectorState.blackout ? 'negative' : 'grey-8'"
             icon="tv_off"
-            label="Blackout (B)"
+            label="Blackout Screen"
             no-caps
             unelevated
             @click="toggleBlackout"
-          />
+          >
+            <q-tooltip>Blackout screen · B</q-tooltip>
+          </q-btn>
         </div>
       </section>
 
@@ -51,7 +56,7 @@
         <!-- Left column: Instant Search + Lineup -->
         <section class="panel search-panel">
           <div class="panel-header">
-            <span class="panel-title">Quick Song &amp; Lyric Search</span>
+            <span class="panel-title">Find a song</span>
             <span class="shortcut-hint">Press / to search</span>
           </div>
 
@@ -626,8 +631,18 @@ function adjustFontScale(delta: number): void {
 }
 
 function openProjectorWindow(): void {
-  const resolved = router.resolve('/projector');
-  window.open(resolved.href, 'psalmist-projector-window', 'noopener');
+  // Use the same session as shared viewers so the dedicated display stays live
+  // even when it is opened on another device or browser context.
+  const resolved = router.resolve({ path: '/projector', query: { session: sessionId } });
+  syncState();
+  const projectorWindow = window.open(resolved.href, 'psalmist-projector-window');
+  if (!projectorWindow) {
+    Notify.create({
+      type: 'warning',
+      message: 'Projector window was blocked. Allow popups for this site and try again.',
+      timeout: 4000,
+    });
+  }
 }
 
 function getLyricMatchSnippet(song: Song): string {
@@ -712,9 +727,16 @@ onBeforeUnmount(() => {
   color: #82b1ff;
 }
 
+.toolbar-subtitle {
+  margin: 3px 0 0;
+  color: #96abc0;
+  font-size: 0.82rem;
+}
+
 .toolbar-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
@@ -1062,6 +1084,14 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .toolbar-actions {
+    width: 100%;
+  }
+
+  .toolbar-actions :deep(.q-btn) {
+    flex: 1 1 calc(50% - 8px);
+  }
+
   .panel {
     padding: 12px;
   }
