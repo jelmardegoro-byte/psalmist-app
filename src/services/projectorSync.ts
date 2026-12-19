@@ -25,6 +25,14 @@ const CHANNEL_NAME = 'psalmist-projector';
 const STORAGE_KEY = 'psalmist_projector_state_v1';
 const SESSION_ID_KEY = 'psalmist_projector_session_id_v1';
 
+export function getStoredProjectorSessionId(): string {
+  try {
+    return localStorage.getItem(SESSION_ID_KEY)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function getOrCreateProjectorSessionId(): string {
   try {
     const existing = localStorage.getItem(SESSION_ID_KEY)?.trim();

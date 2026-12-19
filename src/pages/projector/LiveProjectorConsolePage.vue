@@ -12,10 +12,13 @@
           <q-btn
             color="primary"
             icon="open_in_new"
-            label="Open Display"
+            label="Open Projector Display"
             no-caps
             unelevated
-            @click="openProjectorWindow"
+            :href="shareUrl"
+            target="_blank"
+            rel="noopener"
+            @click="syncState"
           />
 
           <q-btn
@@ -628,21 +631,6 @@ function adjustFontScale(delta: number): void {
     fontSizeScale: next,
   };
   syncState();
-}
-
-function openProjectorWindow(): void {
-  // Use the same session as shared viewers so the dedicated display stays live
-  // even when it is opened on another device or browser context.
-  const resolved = router.resolve({ path: '/projector', query: { session: sessionId } });
-  syncState();
-  const projectorWindow = window.open(resolved.href, 'psalmist-projector-window');
-  if (!projectorWindow) {
-    Notify.create({
-      type: 'warning',
-      message: 'Projector window was blocked. Allow popups for this site and try again.',
-      timeout: 4000,
-    });
-  }
 }
 
 function getLyricMatchSnippet(song: Song): string {

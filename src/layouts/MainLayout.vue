@@ -329,7 +329,8 @@ function logout(): void {
 }
 
 .bottom-nav-item {
-  flex: 1 0 60px;
+  flex: 1 1 0;
+  min-width: 0;
   position: relative;
   display: flex;
   flex-direction: column;

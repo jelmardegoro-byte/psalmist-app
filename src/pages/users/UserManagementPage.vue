@@ -705,4 +705,67 @@ function confirmRemoveUser(): void {
     justify-content: flex-end;
   }
 }
+
+@media (max-width: 600px) {
+  .page-header,
+  .kpi-grid {
+    margin-bottom: 14px;
+  }
+
+  .header-copy {
+    font-size: 0.88rem;
+    line-height: 1.4;
+  }
+
+  .kpi-grid {
+    gap: 8px;
+  }
+
+  .kpi-card {
+    min-height: 72px;
+    padding: 10px 12px;
+  }
+
+  .kpi-value {
+    font-size: 1.3rem;
+  }
+
+  .filter-bar {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .search-input {
+    flex-basis: 100%;
+  }
+
+  .filter-select {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .user-card {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .user-main {
+    width: 100%;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .user-meta {
+    line-height: 1.45;
+  }
+
+  .user-actions {
+    justify-content: stretch;
+  }
+
+  .user-actions :deep(.q-btn) {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+}
 </style>

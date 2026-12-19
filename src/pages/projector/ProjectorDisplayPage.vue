@@ -48,7 +48,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router';
 import { subscribeToFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
-  DEFAULT_PROJECTOR_STATE,
+  getStoredProjectorSessionId,
   loadProjectorState,
   subscribeToProjectorState,
   type ProjectorState,
@@ -59,12 +59,13 @@ const sessionId = computed(() => {
   const raw = route.query.session;
   return typeof raw === 'string' ? raw.trim() : '';
 });
+const sharesLocalSession = computed(
+  () => Boolean(sessionId.value) && sessionId.value === getStoredProjectorSessionId(),
+);
 
 const stageRef = ref<HTMLElement | null>(null);
 const slideContainerRef = ref<HTMLElement | null>(null);
-const state = ref<ProjectorState>(
-  sessionId.value ? { ...DEFAULT_PROJECTOR_STATE } : loadProjectorState(),
-);
+const state = ref<ProjectorState>(loadProjectorState());
 const isFullscreen = ref(false);
 const controlsVisible = ref(true);
 const fitMultiplier = ref(1);
@@ -158,7 +159,7 @@ watch(
 
 onMounted(() => {
   unsubscribe = subscribeToProjectorState((next) => {
-    if (!sessionId.value) {
+    if (!sessionId.value || sharesLocalSession.value) {
       state.value = next;
     }
   });
@@ -167,11 +168,13 @@ onMounted(() => {
       sessionId.value,
       (next) => {
         if (!next) {
-          remoteError.value = 'Waiting for host to go live…';
+          remoteError.value = sharesLocalSession.value ? '' : 'Waiting for host to go live…';
           return;
         }
         remoteError.value = '';
-        state.value = next;
+        if (!sharesLocalSession.value || next.updatedAt >= state.value.updatedAt) {
+          state.value = next;
+        }
       },
       (err) => {
         remoteError.value = /permission/i.test(err.message)

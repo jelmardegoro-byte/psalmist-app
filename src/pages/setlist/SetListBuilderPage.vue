@@ -128,10 +128,10 @@
             <div class="col-12 col-sm-5">
               <q-input v-model="title" filled dark dense label="Set List Title" />
             </div>
-            <div class="col-6 col-sm-3">
+            <div class="col-12 col-sm-3">
               <q-input v-model="serviceDate" filled dark dense type="date" label="Service Date" />
             </div>
-            <div class="col-6 col-sm-4">
+            <div class="col-12 col-sm-4">
               <q-select
                 v-model="serviceType"
                 :options="['Sunday Worship', 'Prayer Meeting', 'Youth Service', 'Special Service', 'Rehearsal']"
