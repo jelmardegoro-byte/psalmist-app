@@ -57,7 +57,7 @@ import {
 const route = useRoute();
 const sessionId = computed(() => {
   const raw = route.query.session;
-  return typeof raw === 'string' ? raw.trim() : '';
+  return typeof raw === 'string' ? raw.trim().replace(/[\\/]+$/, '') : '';
 });
 const sharesLocalSession = computed(
   () => Boolean(sessionId.value) && sessionId.value === getStoredProjectorSessionId(),

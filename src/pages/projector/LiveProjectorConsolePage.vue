@@ -391,6 +391,7 @@ import { QInput, Notify } from 'quasar';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Song } from '@/models/worship';
+import { isFirebaseConfigured } from '@/services/firebaseAuth';
 import { publishFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
   buildSongSlides,
@@ -505,24 +506,39 @@ const canGoNext = computed(
 
 function syncState(): void {
   publishProjectorState(projectorState.value);
-  if (store.user) {
-    void publishFirestoreProjectorState(sessionId, projectorState.value)
-      .then(() => {
-        shareSyncError.value = '';
-        hasNotifiedCloudSyncError = false;
-      })
-      .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : 'Cloud sync failed.';
-        const friendly = /permission/i.test(message)
-          ? 'Firestore permission denied — check firestore.rules or user status.'
-          : 'Could not sync live session to cloud.';
-        shareSyncError.value = friendly;
-        if (!hasNotifiedCloudSyncError) {
-          hasNotifiedCloudSyncError = true;
-          Notify.create({ type: 'warning', message: friendly, timeout: 4000 });
-        }
-      });
+  if (!isFirebaseConfigured) {
+    reportShareSyncError('Cloud sharing is unavailable because Firebase is not configured.');
+    return;
   }
+
+  if (!store.hasActiveAccess) {
+    reportShareSyncError(
+      store.user
+        ? 'Your account does not have active access to publish live slides.'
+        : 'Sign in with an active account to publish live slides to other browsers.',
+    );
+    return;
+  }
+
+  void publishFirestoreProjectorState(sessionId, projectorState.value)
+    .then(() => {
+      shareSyncError.value = '';
+      hasNotifiedCloudSyncError = false;
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : 'Cloud sync failed.';
+      const friendly = /permission/i.test(message)
+        ? 'Firestore permission denied — check firestore.rules or user status.'
+        : 'Could not sync live session to cloud.';
+      reportShareSyncError(friendly);
+    });
+}
+
+function reportShareSyncError(message: string): void {
+  shareSyncError.value = message;
+  if (hasNotifiedCloudSyncError) return;
+  hasNotifiedCloudSyncError = true;
+  Notify.create({ type: 'warning', message, timeout: 4000 });
 }
 
 function openShareQrDialog(): void {
