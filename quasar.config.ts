@@ -196,6 +196,12 @@ export default defineConfig((/* ctx */) => {
     // https://v2.quasar.dev/quasar-cli-vite/developing-pwa/configuring-pwa
     pwa: {
       workboxMode: 'GenerateSW', // 'GenerateSW' or 'InjectManifest'
+      extendPWAGenerateSWOptions: (workboxConfig) => ({
+        navigateFallbackDenylist: [
+          ...(workboxConfig.navigateFallbackDenylist ?? []),
+          /^\/__\/auth(?:\/|$)/,
+        ],
+      }),
       // swFilename: 'sw.js',
       // manifestFilename: 'manifest.json',
       // extendPWAManifestJson (json) {},
