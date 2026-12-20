@@ -1,4 +1,10 @@
 {
   "buildCommand": "npm --prefix src-pwa install && npm run build:pwa",
-  "outputDirectory": "dist/pwa"
+  "outputDirectory": "dist/pwa",
+  "rewrites": [
+    {
+      "source": "/__/auth/:path*",
+      "destination": "https://mfcmutechapp.firebaseapp.com/__/auth/:path*"
+    }
+  ]
 }

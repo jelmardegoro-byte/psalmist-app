@@ -11,9 +11,16 @@ import {
 } from 'firebase/auth';
 import type { User } from '@/models/worship';
 
+const VERCEL_AUTH_DOMAIN = 'psalmist-app.vercel.app';
+const configuredAuthDomain = String(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? '');
+const authDomain =
+  typeof window !== 'undefined' && window.location.hostname === VERCEL_AUTH_DOMAIN
+    ? VERCEL_AUTH_DOMAIN
+    : configuredAuthDomain;
+
 const firebaseConfig = {
   apiKey: String(import.meta.env.VITE_FIREBASE_API_KEY ?? ''),
-  authDomain: String(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? ''),
+  authDomain,
   projectId: String(import.meta.env.VITE_FIREBASE_PROJECT_ID ?? ''),
   storageBucket: String(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? ''),
   messagingSenderId: String(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? ''),
