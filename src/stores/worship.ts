@@ -10,6 +10,7 @@ import {
 } from '@/services/localRepository';
 import {
   completeGoogleRedirectSignIn,
+  formatFirebaseAuthError,
   signInWithGoogle,
   signOutFromFirebase,
   subscribeToFirebaseUser,
@@ -51,6 +52,7 @@ export const useWorshipStore = defineStore('worship', () => {
   const user = ref<User | null>(null);
   const users = ref<User[]>([]);
   const usersSyncError = ref('');
+  const authInitializationError = ref('');
   const authReady = ref(false);
   const isSuperUser = computed(() => user.value?.role === 'su');
   const hasActiveAccess = computed(() =>
@@ -239,38 +241,64 @@ export const useWorshipStore = defineStore('worship', () => {
 
   function initializeAuth(): Promise<void> {
     if (!authInitialization) {
-      authInitialization = new Promise((resolve) => {
-        void completeGoogleRedirectSignIn().catch(() => undefined);
-        subscribeToFirebaseUser(
-          (firebaseUser) => {
-            if (!firebaseUser) {
+      authInitialization = (async () => {
+        let redirectedUser: User | null = null;
+        try {
+          redirectedUser = await completeGoogleRedirectSignIn();
+        } catch (error) {
+          authInitializationError.value = formatFirebaseAuthError(error);
+        }
+
+        if (redirectedUser) {
+          await syncUserProfileWithTimeout(redirectedUser);
+        }
+
+        await new Promise<void>((resolve) => {
+          let resolved = false;
+          const resolveReady = () => {
+            authReady.value = true;
+            if (!resolved) {
+              resolved = true;
+              resolve();
+            }
+          };
+
+          subscribeToFirebaseUser(
+            (firebaseUser) => {
+              if (!firebaseUser) {
+                if (redirectedUser && user.value?.id === redirectedUser.id) {
+                  resolveReady();
+                  return;
+                }
+                stopUserProfileSync();
+                userProfileRepository.clear();
+                applyUserState(null);
+                resolveReady();
+                return;
+              }
+
+              if (user.value?.id === firebaseUser.id) {
+                resolveReady();
+                return;
+              }
+
+              void syncUserProfileWithTimeout(firebaseUser).finally(resolveReady);
+            },
+            () => {
               stopUserProfileSync();
               userProfileRepository.clear();
               applyUserState(null);
-              authReady.value = true;
-              resolve();
-              return;
-            }
-
-            void syncUserProfileWithTimeout(firebaseUser).finally(() => {
-              authReady.value = true;
-              resolve();
-            });
-          },
-          () => {
-            stopUserProfileSync();
-            userProfileRepository.clear();
-            applyUserState(null);
-            authReady.value = true;
-            resolve();
-          },
-        );
-      });
+              resolveReady();
+            },
+          );
+        });
+      })();
     }
     return authInitialization;
   }
 
   async function loginWithGoogle(): Promise<boolean> {
+    authInitializationError.value = '';
     const signedInUser = await signInWithGoogle();
     if (!signedInUser) return false;
     await syncUserProfileWithTimeout(signedInUser);
@@ -423,6 +451,7 @@ export const useWorshipStore = defineStore('worship', () => {
     user,
     users,
     usersSyncError,
+    authInitializationError,
     authReady,
     isSuperUser,
     hasActiveAccess,

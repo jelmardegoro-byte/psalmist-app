@@ -111,7 +111,6 @@ import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import AppFooter from '@/components/AppFooter.vue';
 import {
-  completeGoogleRedirectSignIn,
   formatFirebaseAuthError,
   isFirebaseConfigured,
 } from '@/services/firebaseAuth';
@@ -124,9 +123,9 @@ const authError = ref('');
 
 onMounted(async () => {
   try {
-    const redirectedUser = await completeGoogleRedirectSignIn();
-    if (redirectedUser) {
-      await store.initializeAuth();
+    await store.initializeAuth();
+    authError.value = store.authInitializationError;
+    if (store.user) {
       await router.replace(store.hasActiveAccess ? '/dashboard' : '/pending');
     }
   } catch (error) {
