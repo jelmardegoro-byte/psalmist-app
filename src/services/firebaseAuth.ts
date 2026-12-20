@@ -62,12 +62,24 @@ const REDIRECT_FALLBACK_CODES = new Set([
   'auth/popup-blocked',
 ]);
 
+function prefersRedirectSignIn(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const isMobileUserAgent = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const isTouchIPad = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  return isMobileUserAgent || isTouchIPad;
+}
+
 export async function signInWithGoogle(): Promise<User | null> {
   if (!firebaseAuth) {
     throw new Error('Firebase is not configured. Add the Firebase web app values to your .env file.');
   }
 
   const provider = new GoogleAuthProvider();
+  if (prefersRedirectSignIn()) {
+    await signInWithRedirect(firebaseAuth, provider);
+    return null;
+  }
+
   try {
     const result = await signInWithPopup(firebaseAuth, provider);
     return mapFirebaseUser(result.user);
