@@ -59,7 +59,16 @@ export function mapFirebaseUser(firebaseUser: FirebaseUser): User {
 
 const REDIRECT_FALLBACK_CODES = new Set([
   'auth/operation-not-supported-in-this-environment',
+  'auth/popup-blocked',
 ]);
+
+function prefersRedirectSignIn(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const userAgent = navigator.userAgent;
+  const isMobileUserAgent = /Android|iPhone|iPad|iPod/i.test(userAgent);
+  const isTouchIPad = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  return isMobileUserAgent || isTouchIPad;
+}
 
 export async function signInWithGoogle(): Promise<User | null> {
   if (!firebaseAuth) {
@@ -67,6 +76,11 @@ export async function signInWithGoogle(): Promise<User | null> {
   }
 
   const provider = new GoogleAuthProvider();
+  if (prefersRedirectSignIn()) {
+    await signInWithRedirect(firebaseAuth, provider);
+    return null;
+  }
+
   try {
     const result = await signInWithPopup(firebaseAuth, provider);
     return mapFirebaseUser(result.user);
