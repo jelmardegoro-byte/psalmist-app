@@ -5,6 +5,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -56,14 +57,28 @@ export function mapFirebaseUser(firebaseUser: FirebaseUser): User {
   };
 }
 
+const REDIRECT_FALLBACK_CODES = new Set([
+  'auth/operation-not-supported-in-this-environment',
+  'auth/popup-blocked',
+]);
+
 export async function signInWithGoogle(): Promise<User | null> {
   if (!firebaseAuth) {
     throw new Error('Firebase is not configured. Add the Firebase web app values to your .env file.');
   }
 
   const provider = new GoogleAuthProvider();
-  const result = await signInWithPopup(firebaseAuth, provider);
-  return mapFirebaseUser(result.user);
+  try {
+    const result = await signInWithPopup(firebaseAuth, provider);
+    return mapFirebaseUser(result.user);
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code && REDIRECT_FALLBACK_CODES.has(code)) {
+      await signInWithRedirect(firebaseAuth, provider);
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function completeGoogleRedirectSignIn(): Promise<User | null> {
