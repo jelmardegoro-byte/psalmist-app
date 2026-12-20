@@ -77,8 +77,11 @@
                 d="M24 12c3 0 5.6 1 7.7 3.1l5.8-5.8A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"
               />
             </svg>
-            <span>{{ signingIn ? 'Signing in…' : 'Continue with Google' }}</span>
+            <span>{{ signingIn ? 'Connecting to Google…' : 'Continue with Google' }}</span>
           </q-btn>
+          <p class="mobile-signin-note">
+            On mobile, Google sign-in opens in this tab and returns here.
+          </p>
 
           <div class="feature-strip" aria-label="Included tools">
             <span><q-icon name="library_music" size="14px" /> Song Library</span>
@@ -164,8 +167,7 @@ async function loginWithGoogle(): Promise<void> {
   padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
   background:
     radial-gradient(circle at 50% 0%, rgba(8, 127, 189, 0.22), transparent 55%),
-    radial-gradient(circle at 85% 90%, rgba(195, 163, 91, 0.12), transparent 45%),
-    #071d30;
+    radial-gradient(circle at 85% 90%, rgba(195, 163, 91, 0.12), transparent 45%), #071d30;
 }
 
 .ambient-glow {
@@ -332,6 +334,15 @@ h1 {
   flex: none;
 }
 
+.mobile-signin-note {
+  display: none;
+  margin: 10px 0 0;
+  color: #9fb4c3;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
 .feature-strip {
   display: flex;
   justify-content: center;
@@ -351,12 +362,7 @@ h1 {
 .card-divider {
   height: 1px;
   margin: 18px 0 14px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.12),
-    transparent
-  );
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
 }
 
 .setup-note {
@@ -381,6 +387,10 @@ h1 {
 }
 
 @media (max-width: 520px) {
+  .mobile-signin-note {
+    display: block;
+  }
+
   .login-card {
     padding: 30px 22px 24px;
     border-radius: 20px;

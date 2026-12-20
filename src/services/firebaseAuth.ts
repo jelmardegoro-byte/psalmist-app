@@ -71,7 +71,9 @@ function prefersRedirectSignIn(): boolean {
 
 export async function signInWithGoogle(): Promise<User | null> {
   if (!firebaseAuth) {
-    throw new Error('Firebase is not configured. Add the Firebase web app values to your .env file.');
+    throw new Error(
+      'Firebase is not configured. Add the Firebase web app values to your .env file.',
+    );
   }
 
   const provider = new GoogleAuthProvider();
