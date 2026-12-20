@@ -5,7 +5,6 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -57,41 +56,14 @@ export function mapFirebaseUser(firebaseUser: FirebaseUser): User {
   };
 }
 
-const REDIRECT_FALLBACK_CODES = new Set([
-  'auth/operation-not-supported-in-this-environment',
-  'auth/popup-blocked',
-]);
-
-function prefersRedirectSignIn(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const userAgent = navigator.userAgent;
-  const isMobileUserAgent = /Android|iPhone|iPad|iPod/i.test(userAgent);
-  const isTouchIPad = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-  return isMobileUserAgent || isTouchIPad;
-}
-
 export async function signInWithGoogle(): Promise<User | null> {
   if (!firebaseAuth) {
     throw new Error('Firebase is not configured. Add the Firebase web app values to your .env file.');
   }
 
   const provider = new GoogleAuthProvider();
-  if (prefersRedirectSignIn()) {
-    await signInWithRedirect(firebaseAuth, provider);
-    return null;
-  }
-
-  try {
-    const result = await signInWithPopup(firebaseAuth, provider);
-    return mapFirebaseUser(result.user);
-  } catch (error) {
-    const code = (error as { code?: string }).code;
-    if (code && REDIRECT_FALLBACK_CODES.has(code)) {
-      await signInWithRedirect(firebaseAuth, provider);
-      return null;
-    }
-    throw error;
-  }
+  const result = await signInWithPopup(firebaseAuth, provider);
+  return mapFirebaseUser(result.user);
 }
 
 export async function completeGoogleRedirectSignIn(): Promise<User | null> {
