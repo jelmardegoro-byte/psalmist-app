@@ -1,6 +1,14 @@
 import type { Song } from '@/models/worship';
 
-export type ProjectorTheme = 'midnight' | 'obsidian' | 'warm-dark';
+export type ProjectorTheme =
+  | 'midnight'
+  | 'obsidian'
+  | 'warm-dark'
+  | 'cathedral-gold'
+  | 'emerald-grace'
+  | 'royal-purple'
+  | 'sunset-amber'
+  | 'clean-light';
 
 export interface ProjectorSlide {
   songId: string;
@@ -158,10 +166,12 @@ export function loadProjectorState(sessionId?: string): ProjectorState {
 }
 
 export function publishProjectorState(state: ProjectorState, sessionId?: string): void {
-  const payload: ProjectorState = {
-    ...state,
-    updatedAt: Date.now(),
-  };
+  const payload: ProjectorState = JSON.parse(
+    JSON.stringify({
+      ...state,
+      updatedAt: Date.now(),
+    }),
+  ) as ProjectorState;
 
   try {
     localStorage.setItem(scopedKey(STORAGE_KEY, sessionId), JSON.stringify(payload));

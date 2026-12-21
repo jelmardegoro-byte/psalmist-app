@@ -56,27 +56,40 @@
       </section>
 
       <div class="console-grid">
-        <!-- Left column: Instant Search + Lineup -->
+        <!-- Left column: Songs or Scripture -->
         <section class="panel search-panel">
           <div class="panel-header">
-            <span class="panel-title">Find a song</span>
-            <span class="shortcut-hint">Press / to search</span>
+            <q-btn-toggle
+              v-model="sourceMode"
+              dense
+              no-caps
+              unelevated
+              toggle-color="primary"
+              color="grey-9"
+              text-color="grey-4"
+              :options="[
+                { label: 'Songs', value: 'songs', icon: 'library_music' },
+                { label: 'Scripture', value: 'scripture', icon: 'menu_book' },
+              ]"
+            />
+            <span v-if="sourceMode === 'songs'" class="shortcut-hint">Press / to search</span>
           </div>
 
-          <q-input
-            ref="searchInputRef"
-            v-model="searchQuery"
-            outlined
-            dense
-            dark
-            clearable
-            placeholder="Type song title, artist, or lyrics..."
-            class="q-mb-sm"
-          >
-            <template #prepend>
-              <q-icon name="search" />
-            </template>
-          </q-input>
+          <template v-if="sourceMode === 'songs'">
+            <q-input
+              ref="searchInputRef"
+              v-model="searchQuery"
+              outlined
+              dense
+              dark
+              clearable
+              placeholder="Type song title, artist, or lyrics..."
+              class="q-mb-sm"
+            >
+              <template #prepend>
+                <q-icon name="search" />
+              </template>
+            </q-input>
 
           <div class="setlist-loader">
             <q-select
@@ -188,6 +201,95 @@
               No songs or lyrics matched "{{ searchQuery }}".
             </div>
           </div>
+          </template>
+
+          <template v-else>
+            <div class="sub-label">
+              <span>OFFLINE KJV LOOKUP</span>
+            </div>
+            <div class="scripture-lookup-row q-mb-sm">
+              <q-input
+                v-model="scriptureQuery"
+                outlined
+                dense
+                dark
+                clearable
+                placeholder="e.g. John 3:16 or Psalm 23:1-3"
+                class="scripture-query-input"
+                @keyup.enter="lookupScripture(true)"
+              >
+                <template #prepend>
+                  <q-icon name="menu_book" />
+                </template>
+              </q-input>
+              <q-btn
+                color="primary"
+                label="Go Live"
+                icon="play_arrow"
+                no-caps
+                unelevated
+                :loading="scriptureLoading"
+                @click="lookupScripture(true)"
+              />
+            </div>
+
+            <div v-if="scriptureError" class="text-caption text-amber-4 q-mb-sm">
+              {{ scriptureError }}
+            </div>
+
+            <div class="sub-label q-mt-md">
+              <span>CUSTOM PASTE (ANY VERSION)</span>
+            </div>
+            <div class="scripture-custom-form">
+              <div class="scripture-meta-row">
+                <q-input
+                  v-model="customRef"
+                  outlined
+                  dense
+                  dark
+                  label="Reference"
+                  placeholder="e.g. John 3:16"
+                />
+                <q-input
+                  v-model="customTranslation"
+                  outlined
+                  dense
+                  dark
+                  label="Version"
+                  placeholder="NIV, ESV, MBB..."
+                />
+              </div>
+              <q-input
+                v-model="customVerseText"
+                outlined
+                dense
+                dark
+                type="textarea"
+                :rows="4"
+                label="Paste verse text"
+                placeholder="Paste any Bible translation or language here..."
+              />
+              <div class="row justify-end q-gutter-xs">
+                <q-btn
+                  outline
+                  no-caps
+                  dense
+                  color="grey-3"
+                  label="Preview Slides"
+                  @click="loadCustomScripture(false)"
+                />
+                <q-btn
+                  unelevated
+                  no-caps
+                  dense
+                  color="primary"
+                  icon="play_arrow"
+                  label="Go Live"
+                  @click="loadCustomScripture(true)"
+                />
+              </div>
+            </div>
+          </template>
         </section>
 
         <!-- Right column: Live Preview + Slides -->
@@ -254,7 +356,21 @@
                 :options="themeOptions"
                 class="theme-select"
                 @update:model-value="syncState"
-              />
+              >
+                <template #option="scope">
+                  <q-item v-bind="scope.itemProps">
+                    <q-item-section avatar style="min-width: 28px">
+                      <span
+                        class="theme-swatch"
+                        :style="{ background: scope.opt.swatch }"
+                      />
+                    </q-item-section>
+                    <q-item-section>
+                      <q-item-label>{{ scope.opt.label }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </template>
+              </q-select>
 
               <q-toggle
                 v-model="projectorState.showSongTitle"
@@ -294,14 +410,20 @@
 
           <div class="slide-nav-bar">
             <div class="selected-song-heading">
-              <template v-if="selectedSong">
-                <strong>{{ selectedSong.title }}</strong>
+              <template v-if="activeDeckTitle">
+                <strong>{{ activeDeckTitle }}</strong>
                 <span class="text-grey-4">
                   · {{ slides.length }} {{ slides.length === 1 ? 'slide' : 'slides' }}</span
                 >
               </template>
               <template v-else>
-                <span class="text-grey-4">Select a song on the left</span>
+                <span class="text-grey-4">
+                  {{
+                    sourceMode === 'scripture'
+                      ? 'No scripture passage loaded'
+                      : 'Select a song to project'
+                  }}
+                </span>
               </template>
             </div>
 
@@ -346,8 +468,11 @@
             </button>
           </div>
 
-          <div v-else-if="selectedSong" class="empty-hint q-mt-md">
+          <div v-else-if="sourceMode === 'songs' && selectedSong" class="empty-hint q-mt-md">
             This song has no lyric sections yet. Add lyrics in the Song Database to project it.
+          </div>
+          <div v-else-if="sourceMode === 'scripture'" class="empty-hint q-mt-md">
+            Look up a KJV reference or paste any translation to generate scripture slides.
           </div>
         </section>
       </div>
@@ -414,6 +539,11 @@ import { QInput, Notify } from 'quasar';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Song } from '@/models/worship';
+import {
+  buildCustomScriptureSlides,
+  buildScriptureSlides,
+  lookupKjvReference,
+} from '@/services/bibleProjection';
 import { isFirebaseConfigured } from '@/services/firebaseAuth';
 import { publishFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
@@ -432,11 +562,24 @@ const router = useRouter();
 const store = useWorshipStore();
 
 const searchInputRef = ref<InstanceType<typeof QInput> | null>(null);
+const sourceMode = ref<'songs' | 'scripture'>('songs');
 const searchQuery = ref('');
 const selectedSetListId = ref<string | null>(null);
 const queueSongIds = ref<string[]>([]);
 const selectedSongId = ref<string | null>(null);
 const maxLinesPerSlide = ref<number>(4);
+
+const scriptureQuery = ref('');
+const scriptureLoading = ref(false);
+const scriptureError = ref('');
+const scriptureEntry = ref<{
+  reference: string;
+  translation: string;
+  verses: { number?: number; text: string }[];
+} | null>(null);
+const customRef = ref('');
+const customTranslation = ref('NIV');
+const customVerseText = ref('');
 const sessionId = getOrCreateProjectorSessionId(store.user?.id);
 const projectorState = ref<ProjectorState>(loadProjectorState(sessionId));
 const shareQrDialogOpen = ref(false);
@@ -484,9 +627,14 @@ const linesPerSlideOptions = [
 ];
 
 const themeOptions = [
-  { label: 'Midnight', value: 'midnight' },
-  { label: 'Pure Black', value: 'obsidian' },
-  { label: 'Warm Dark', value: 'warm-dark' },
+  { label: 'Midnight', value: 'midnight', swatch: '#0d2340' },
+  { label: 'Pure Black', value: 'obsidian', swatch: '#000000' },
+  { label: 'Warm Dark', value: 'warm-dark', swatch: '#1d1c24' },
+  { label: 'Cathedral Gold', value: 'cathedral-gold', swatch: '#2a1a2e' },
+  { label: 'Emerald Grace', value: 'emerald-grace', swatch: '#0b2d30' },
+  { label: 'Royal Purple', value: 'royal-purple', swatch: '#251447' },
+  { label: 'Sunset Amber', value: 'sunset-amber', swatch: '#321b14' },
+  { label: 'Clean Light', value: 'clean-light', swatch: '#eef3f9' },
 ];
 
 const setListOptions = computed(() =>
@@ -513,13 +661,32 @@ const selectedSong = computed(
   () => store.songs.find((song) => song.id === selectedSongId.value) ?? null,
 );
 
-const slides = computed(() =>
-  selectedSong.value ? buildSongSlides(selectedSong.value, maxLinesPerSlide.value) : [],
-);
+const slides = computed(() => {
+  if (sourceMode.value === 'scripture') {
+    if (!scriptureEntry.value) return [];
+    return buildScriptureSlides(
+      scriptureEntry.value.reference,
+      scriptureEntry.value.translation,
+      scriptureEntry.value.verses,
+      maxLinesPerSlide.value,
+    );
+  }
+  return selectedSong.value ? buildSongSlides(selectedSong.value, maxLinesPerSlide.value) : [];
+});
+
+const activeDeckTitle = computed(() => {
+  if (sourceMode.value === 'scripture') {
+    return scriptureEntry.value
+      ? `${scriptureEntry.value.reference} (${scriptureEntry.value.translation})`
+      : '';
+  }
+  return selectedSong.value?.title ?? '';
+});
 
 const liveSlideIndex = computed(() => {
   const live = projectorState.value.slide;
-  if (!live || !selectedSong.value || live.songId !== selectedSong.value.id) return -1;
+  const activeDeckId = slides.value[0]?.songId;
+  if (!live || !activeDeckId || live.songId !== activeDeckId) return -1;
   return slides.value.findIndex((item) => item.sectionId === live.sectionId);
 });
 
@@ -592,6 +759,64 @@ function projectSlide(slide: ProjectorSlide): void {
     blackout: false,
   };
   syncState();
+}
+
+async function lookupScripture(goLiveImmediately: boolean): Promise<void> {
+  if (!scriptureQuery.value.trim()) {
+    scriptureError.value = 'Enter a verse reference like "John 3:16".';
+    return;
+  }
+  scriptureLoading.value = true;
+  scriptureError.value = '';
+  try {
+    const result = await lookupKjvReference(scriptureQuery.value);
+    scriptureEntry.value = {
+      reference: result.reference,
+      translation: result.translation,
+      verses: result.verses,
+    };
+    const nextSlides = buildScriptureSlides(
+      result.reference,
+      result.translation,
+      result.verses,
+      maxLinesPerSlide.value,
+    );
+    if (goLiveImmediately && nextSlides[0]) {
+      projectSlide(nextSlides[0]);
+    }
+  } catch (err) {
+    scriptureError.value = err instanceof Error ? err.message : 'Could not look up reference.';
+  } finally {
+    scriptureLoading.value = false;
+  }
+}
+
+function loadCustomScripture(goLiveImmediately: boolean): void {
+  const text = customVerseText.value.trim();
+  if (!text) {
+    Notify.create({ type: 'warning', message: 'Paste verse text first.' });
+    return;
+  }
+  const reference = customRef.value.trim() || 'Scripture';
+  const translation = customTranslation.value.trim() || 'Custom';
+  const nextSlides = buildCustomScriptureSlides(
+    reference,
+    text,
+    translation,
+    maxLinesPerSlide.value,
+  );
+  scriptureEntry.value = {
+    reference,
+    translation,
+    verses: text
+      .split(/\r?\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => ({ text: line })),
+  };
+  if (goLiveImmediately && nextSlides[0]) {
+    projectSlide(nextSlides[0]);
+  }
 }
 
 function selectSong(song: Song, goLiveImmediately: boolean): void {
@@ -947,6 +1172,9 @@ onBeforeUnmount(() => {
 }
 
 .live-preview-box {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   aspect-ratio: 16 / 7;
   min-height: 170px;
   border-radius: 14px;
@@ -970,6 +1198,51 @@ onBeforeUnmount(() => {
 
 .live-preview-box.theme--warm-dark {
   background: linear-gradient(170deg, #0d0e14 0%, #1a1b26 100%);
+}
+
+.live-preview-box.theme--cathedral-gold {
+  background:
+    radial-gradient(circle at 50% 15%, rgba(217, 164, 65, 0.28), transparent 52%),
+    linear-gradient(160deg, #160d18 0%, #1f1424 100%);
+}
+
+.live-preview-box.theme--emerald-grace {
+  background:
+    radial-gradient(circle at 25% 20%, rgba(26, 158, 130, 0.26), transparent 48%),
+    linear-gradient(160deg, #041517 0%, #092629 100%);
+}
+
+.live-preview-box.theme--royal-purple {
+  background:
+    radial-gradient(circle at 30% 20%, rgba(140, 82, 255, 0.25), transparent 50%),
+    linear-gradient(160deg, #0e071c 0%, #1c1036 100%);
+}
+
+.live-preview-box.theme--sunset-amber {
+  background:
+    radial-gradient(circle at 75% 20%, rgba(230, 115, 45, 0.24), transparent 50%),
+    linear-gradient(160deg, #170d0a 0%, #261611 100%);
+}
+
+.live-preview-box.theme--clean-light {
+  background: linear-gradient(180deg, #f7f9fc 0%, #e9eff6 100%);
+}
+
+.live-preview-box.theme--clean-light .preview-slide-meta {
+  color: #3f5870;
+}
+
+.live-preview-box.theme--clean-light .preview-lines p,
+.live-preview-box.theme--clean-light .preview-standby {
+  color: #0b1d33;
+}
+
+.theme-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 .live-preview-box.is-blackout {
@@ -1083,6 +1356,29 @@ onBeforeUnmount(() => {
   font-size: 0.88rem;
 }
 
+.scripture-lookup-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.scripture-query-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.scripture-custom-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scripture-meta-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
 .qr-dialog-card {
   width: 100%;
   max-width: 380px;
@@ -1128,6 +1424,12 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .live-preview-box {
+    aspect-ratio: auto;
+    min-height: 148px;
+    padding: 16px;
+  }
+
   .toolbar-actions {
     width: 100%;
   }

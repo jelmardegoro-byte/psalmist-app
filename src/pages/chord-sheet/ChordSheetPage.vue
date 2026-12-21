@@ -41,13 +41,19 @@
         <div class="controls dark-panel q-mt-md">
           <q-select
             v-model="selectedSongId"
-            :options="songOptions"
+            :options="filteredSongOptions"
             emit-value
             map-options
+            use-input
+            fill-input
+            hide-selected
+            input-debounce="0"
+            options-dense
             filled
             dark
             dense
             label="Song"
+            @filter="filterSongOptions"
           />
 
           <div class="key-stepper">
@@ -93,12 +99,21 @@
             <q-checkbox v-model="showChords" label="Chords" dark dense />
             <q-checkbox v-model="showLyrics" label="Lyrics" dark dense />
             <q-checkbox v-model="showChordChart" label="Chord Chart" dark dense />
-            <q-checkbox
-              v-if="hasChartDegrees"
-              v-model="showDegrees"
-              label="Numbers"
-              dark
+            <q-btn-toggle
+              v-if="showChords && hasChartDegrees"
+              v-model="chordViewMode"
               dense
+              no-caps
+              unelevated
+              size="sm"
+              toggle-color="primary"
+              color="grey-9"
+              text-color="grey-4"
+              :options="[
+                { label: 'Both', value: 'both' },
+                { label: 'Chords', value: 'chords' },
+                { label: 'Numbers', value: 'numbers' },
+              ]"
             />
             <q-btn
               v-if="isTransposed"
@@ -218,15 +233,28 @@
                       :key="idx"
                       class="chord-cell"
                     >
-                      <span v-if="showDegrees && cell.degree" class="cell-degree">
+                      <span
+                        v-if="showNumbers && cell.degree"
+                        class="cell-degree"
+                        :class="{ 'cell-degree--primary': !showLetterChords }"
+                        :style="!showLetterChords ? { fontSize: `${fontSize}px` } : undefined"
+                      >
                         {{ cell.degree }}
                       </span>
-                      <span class="cell-chord" :style="{ fontSize: `${fontSize}px` }">
+                      <span
+                        v-if="showLetterChords"
+                        class="cell-chord"
+                        :style="{ fontSize: `${fontSize}px` }"
+                      >
                         {{ cell.chord }}
                       </span>
                     </div>
                   </div>
-                  <div v-else-if="chart.chordsResolved" class="chords" :style="{ fontSize: `${fontSize}px` }">
+                  <div
+                    v-else-if="showLetterChords && chart.chordsResolved"
+                    class="chords"
+                    :style="{ fontSize: `${fontSize}px` }"
+                  >
                     {{ transposeText(chart.chordsResolved, chart.chartKey) }}
                   </div>
                 </div>
@@ -258,17 +286,26 @@
                       :key="idx"
                       class="chord-cell"
                     >
-                      <span v-if="showDegrees && cell.degree" class="cell-degree">
+                      <span
+                        v-if="showNumbers && cell.degree"
+                        class="cell-degree"
+                        :class="{ 'cell-degree--primary': !showLetterChords }"
+                        :style="!showLetterChords ? { fontSize: `${fontSize}px` } : undefined"
+                      >
                         {{ cell.degree }}
                       </span>
-                      <span class="cell-chord" :style="{ fontSize: `${fontSize}px` }">
+                      <span
+                        v-if="showLetterChords"
+                        class="cell-chord"
+                        :style="{ fontSize: `${fontSize}px` }"
+                      >
                         {{ cell.chord }}
                       </span>
                     </div>
                   </div>
                   <template v-else>
                     <div
-                      v-if="chartForSection(section)?.chordsResolved"
+                      v-if="showLetterChords && chartForSection(section)?.chordsResolved"
                       class="chords"
                       :style="{ fontSize: `${fontSize}px` }"
                     >
@@ -280,7 +317,7 @@
                       }}
                     </div>
                     <div
-                      v-if="showDegrees && chartForSection(section)?.chordsSheetNotation"
+                      v-if="showNumbers && chartForSection(section)?.chordsSheetNotation"
                       class="chart-degrees"
                       :style="{ fontSize: `${Math.max(12, fontSize - 2)}px` }"
                     >
@@ -295,7 +332,7 @@
                   class="chord-line"
                   :style="{ fontSize: `${fontSize}px` }"
                 >
-                  <div v-if="showChords && line.chords" class="chords">
+                  <div v-if="showChords && showLetterChords && line.chords" class="chords">
                     {{ transposeText(line.chords) }}
                   </div>
                   <div v-if="showLyrics" class="lyrics">{{ line.lyrics }}</div>
@@ -350,7 +387,9 @@ const selectedCapo = ref(initialCapo);
 const showChords = ref(true);
 const showLyrics = ref(true);
 const showChordChart = ref(true);
-const showDegrees = ref(true);
+const chordViewMode = ref<'both' | 'chords' | 'numbers'>('both');
+const showLetterChords = computed(() => chordViewMode.value !== 'numbers');
+const showNumbers = computed(() => chordViewMode.value !== 'chords');
 const fontSize = ref(16);
 
 const soundingKey = computed(() => {
@@ -366,12 +405,29 @@ const playKey = computed(() => {
 
 const chordChartRows = computed(() => buildChordChartRows(playKey.value));
 
+const songFilter = ref('');
+
 const songOptions = computed(() =>
-  store.songs.map((item) => ({
-    label: item.artist ? `${item.title} — ${item.artist}` : item.title,
-    value: item.id,
-  })),
+  store.songs
+    .slice()
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((item) => ({
+      label: item.artist ? `${item.title} — ${item.artist}` : item.title,
+      value: item.id,
+    })),
 );
+
+const filteredSongOptions = computed(() => {
+  const query = songFilter.value.trim().toLowerCase();
+  if (!query) return songOptions.value;
+  return songOptions.value.filter((opt) => opt.label.toLowerCase().includes(query));
+});
+
+function filterSongOptions(val: string, update: (fn: () => void) => void): void {
+  update(() => {
+    songFilter.value = val;
+  });
+}
 
 const sortedSections = computed(() =>
   song.value ? song.value.sections.slice().sort((a, b) => a.order - b.order) : [],
@@ -807,6 +863,11 @@ function transposeText(text: string, sourceKey?: string): string {
   color: #dfc37d;
   font-weight: 600;
   line-height: 1.2;
+}
+
+.cell-degree--primary {
+  color: #8ad4f5;
+  font-weight: 700;
 }
 
 .cell-chord {

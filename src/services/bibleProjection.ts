@@ -1,0 +1,253 @@
+import type { ProjectorSlide } from '@/services/projectorSync';
+
+interface BibleBook {
+  abbrev: string;
+  name: string;
+  chapters: string[][];
+}
+
+export interface ScriptureLookupResult {
+  reference: string;
+  translation: string;
+  verses: { number: number; text: string }[];
+}
+
+const BOOK_ALIASES: Record<string, string> = {
+  gen: 'Genesis',
+  ex: 'Exodus',
+  exod: 'Exodus',
+  lev: 'Leviticus',
+  num: 'Numbers',
+  deut: 'Deuteronomy',
+  josh: 'Joshua',
+  judg: 'Judges',
+  '1sam': '1 Samuel',
+  '2sam': '2 Samuel',
+  '1kgs': '1 Kings',
+  '2kgs': '2 Kings',
+  '1chr': '1 Chronicles',
+  '2chr': '2 Chronicles',
+  neh: 'Nehemiah',
+  est: 'Esther',
+  ps: 'Psalms',
+  psa: 'Psalms',
+  psalm: 'Psalms',
+  prov: 'Proverbs',
+  eccl: 'Ecclesiastes',
+  song: 'Song of Solomon',
+  sos: 'Song of Solomon',
+  isa: 'Isaiah',
+  jer: 'Jeremiah',
+  lam: 'Lamentations',
+  ezek: 'Ezekiel',
+  dan: 'Daniel',
+  hos: 'Hosea',
+  obad: 'Obadiah',
+  mic: 'Micah',
+  nah: 'Nahum',
+  hab: 'Habakkuk',
+  zeph: 'Zephaniah',
+  hag: 'Haggai',
+  zech: 'Zechariah',
+  mal: 'Malachi',
+  matt: 'Matthew',
+  mt: 'Matthew',
+  mk: 'Mark',
+  lk: 'Luke',
+  jn: 'John',
+  rom: 'Romans',
+  '1cor': '1 Corinthians',
+  '2cor': '2 Corinthians',
+  gal: 'Galatians',
+  eph: 'Ephesians',
+  phil: 'Philippians',
+  col: 'Colossians',
+  '1thess': '1 Thessalonians',
+  '2thess': '2 Thessalonians',
+  '1tim': '1 Timothy',
+  '2tim': '2 Timothy',
+  tit: 'Titus',
+  phlm: 'Philemon',
+  heb: 'Hebrews',
+  jas: 'James',
+  '1pet': '1 Peter',
+  '2pet': '2 Peter',
+  '1jn': '1 John',
+  '2jn': '2 John',
+  '3jn': '3 John',
+  rev: 'Revelation',
+};
+
+let kjvCache: BibleBook[] | null = null;
+let kjvPromise: Promise<BibleBook[]> | null = null;
+
+/**
+ * Lazy-loads the offline KJV Bible JSON from public/bible/kjv.json.
+ */
+export async function loadKjvBible(): Promise<BibleBook[]> {
+  if (kjvCache) return kjvCache;
+  if (!kjvPromise) {
+    kjvPromise = fetch('/bible/kjv.json')
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load offline KJV Bible.');
+        return res.json() as Promise<BibleBook[]>;
+      })
+      .then((books) => {
+        kjvCache = books;
+        return books;
+      })
+      .catch((err) => {
+        kjvPromise = null;
+        throw err;
+      });
+  }
+  return kjvPromise;
+}
+
+function normalizeBookToken(input: string): string {
+  return input.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function findBook(books: BibleBook[], rawBook: string): BibleBook | undefined {
+  const normalized = normalizeBookToken(rawBook);
+  if (!normalized) return undefined;
+
+  const aliased = BOOK_ALIASES[normalized];
+  if (aliased) {
+    const exact = books.find((b) => b.name.toLowerCase() === aliased.toLowerCase());
+    if (exact) return exact;
+  }
+
+  return (
+    books.find((b) => normalizeBookToken(b.name) === normalized) ??
+    books.find((b) => b.abbrev.toLowerCase() === normalized) ??
+    books.find((b) => normalizeBookToken(b.name).startsWith(normalized))
+  );
+}
+
+/**
+ * Looks up a reference like "John 3:16", "Psalm 23:1-3", or "1 Cor 13:4-7" in KJV.
+ */
+export async function lookupKjvReference(rawQuery: string): Promise<ScriptureLookupResult> {
+  const trimmed = rawQuery.trim();
+  const match = trimmed.match(/^(.+?)\s+(\d+)(?::(\d+)(?:\s*-\s*(\d+))?)?$/);
+  if (!match) {
+    throw new Error('Try a reference like "John 3:16" or "Psalm 23:1-3".');
+  }
+
+  const [, rawBook = '', rawChapter = '', rawStartVerse, rawEndVerse] = match;
+  const books = await loadKjvBible();
+  const book = findBook(books, rawBook);
+  if (!book) {
+    throw new Error(`Book "${rawBook.trim()}" not found.`);
+  }
+
+  const chapterNum = Number(rawChapter);
+  const chapterVerses = book.chapters[chapterNum - 1];
+  if (!chapterVerses) {
+    throw new Error(`${book.name} chapter ${chapterNum} not found.`);
+  }
+
+  const startVerse = rawStartVerse ? Number(rawStartVerse) : 1;
+  const endVerse = rawEndVerse
+    ? Number(rawEndVerse)
+    : rawStartVerse
+      ? startVerse
+      : chapterVerses.length;
+
+  if (startVerse < 1 || endVerse < startVerse || startVerse > chapterVerses.length) {
+    throw new Error(`Verse range out of bounds for ${book.name} ${chapterNum}.`);
+  }
+
+  const clampedEnd = Math.min(endVerse, chapterVerses.length);
+  const verses = chapterVerses.slice(startVerse - 1, clampedEnd).map((text, idx) => ({
+    number: startVerse + idx,
+    text: text.trim(),
+  }));
+
+  const verseSuffix =
+    rawStartVerse || clampedEnd < chapterVerses.length
+      ? startVerse === clampedEnd
+        ? `:${startVerse}`
+        : `:${startVerse}-${clampedEnd}`
+      : '';
+
+  return {
+    reference: `${book.name} ${chapterNum}${verseSuffix}`,
+    translation: 'KJV',
+    verses,
+  };
+}
+
+function wrapTextToLines(text: string, maxCharsPerLine = 52): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    if (!current) {
+      current = word;
+    } else if (current.length + 1 + word.length <= maxCharsPerLine) {
+      current = `${current} ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+/**
+ * Splits a scripture passage or custom pasted text into readable ProjectorSlide items.
+ */
+export function buildScriptureSlides(
+  reference: string,
+  translation: string,
+  verses: { number?: number; text: string }[],
+  maxLinesPerSlide = 4,
+): ProjectorSlide[] {
+  const cleanRef = reference.trim() || 'Scripture';
+  const cleanTrans = translation.trim() || 'Custom';
+  const limit = maxLinesPerSlide > 0 ? maxLinesPerSlide : 6;
+
+  const allLines = verses.flatMap((v) => {
+    const prefix = v.number ? `${v.number} ` : '';
+    return wrapTextToLines(`${prefix}${v.text.trim()}`);
+  });
+
+  if (!allLines.length) return [];
+
+  const totalSlides = Math.ceil(allLines.length / limit);
+  const slides: ProjectorSlide[] = [];
+  const baseId = `scripture-${cleanRef.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
+  for (let i = 0; i < totalSlides; i += 1) {
+    const slice = allLines.slice(i * limit, (i + 1) * limit);
+    slides.push({
+      songId: baseId,
+      songTitle: cleanRef,
+      artist: cleanTrans,
+      sectionId: `${baseId}__${i + 1}`,
+      sectionLabel: totalSlides > 1 ? `${cleanTrans} (${i + 1}/${totalSlides})` : cleanTrans,
+      lines: slice,
+    });
+  }
+
+  return slides;
+}
+
+export function buildCustomScriptureSlides(
+  reference: string,
+  rawText: string,
+  translation: string,
+  maxLinesPerSlide = 4,
+): ProjectorSlide[] {
+  const paragraphs = rawText
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((text) => ({ text }));
+
+  return buildScriptureSlides(reference, translation, paragraphs, maxLinesPerSlide);
+}
