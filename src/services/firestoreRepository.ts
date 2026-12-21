@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import type { SetList, Song, User } from '@/models/worship';
 import type { ProjectorState } from '@/services/projectorSync';
-import { firebaseApp, isBootstrapSuperUserEmail } from '@/services/firebaseAuth';
+import { firebaseApp, firebaseAuth, isBootstrapSuperUserEmail } from '@/services/firebaseAuth';
 
 function createFirestoreDb() {
   if (!firebaseApp) return null;
@@ -243,15 +243,69 @@ export async function publishFirestoreProjectorState(
       }
     : null;
 
-  await setDoc(doc(db, PROJECTOR_SESSIONS_COLLECTION, sessionId), {
+  const updatedAt = Number(state.updatedAt) || Date.now();
+  const payload = {
     slide: sanitizedSlide,
     cleared: Boolean(state.cleared),
     blackout: Boolean(state.blackout),
     fontSizeScale: Number(state.fontSizeScale) || 1,
     theme: state.theme ?? 'midnight',
     showSongTitle: Boolean(state.showSongTitle),
-    updatedAt: Date.now(),
-  });
+    updatedAt,
+  };
+
+  const projectId = firebaseApp?.options.projectId;
+  const apiKey = firebaseApp?.options.apiKey;
+  const idToken = await firebaseAuth?.currentUser?.getIdToken().catch(() => null);
+
+  if (projectId && apiKey && idToken && typeof fetch !== 'undefined') {
+    const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${PROJECTOR_SESSIONS_COLLECTION}/${encodeURIComponent(sessionId)}?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(endpoint, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        fields: {
+          slide: sanitizedSlide
+            ? {
+                mapValue: {
+                  fields: {
+                    songId: { stringValue: sanitizedSlide.songId },
+                    songTitle: { stringValue: sanitizedSlide.songTitle },
+                    artist: { stringValue: sanitizedSlide.artist },
+                    sectionId: { stringValue: sanitizedSlide.sectionId },
+                    sectionLabel: { stringValue: sanitizedSlide.sectionLabel },
+                    lines: {
+                      arrayValue: {
+                        values: sanitizedSlide.lines.map((line) => ({ stringValue: String(line) })),
+                      },
+                    },
+                  },
+                },
+              }
+            : { nullValue: null },
+          cleared: { booleanValue: payload.cleared },
+          blackout: { booleanValue: payload.blackout },
+          fontSizeScale: { doubleValue: payload.fontSizeScale },
+          theme: { stringValue: payload.theme },
+          showSongTitle: { booleanValue: payload.showSongTitle },
+          updatedAt: { integerValue: String(payload.updatedAt) },
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      throw new Error(
+        errorText || `Firestore live sync failed (${response.status}).`,
+      );
+    }
+    return;
+  }
+
+  await setDoc(doc(db, PROJECTOR_SESSIONS_COLLECTION, sessionId), payload);
 }
 
 export function subscribeToFirestoreProjectorState(
