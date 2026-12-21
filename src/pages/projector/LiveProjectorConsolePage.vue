@@ -529,7 +529,12 @@ const canGoNext = computed(
 );
 
 function syncState(): void {
-  publishProjectorState(projectorState.value, sessionId);
+  const payload: ProjectorState = {
+    ...projectorState.value,
+    updatedAt: Date.now(),
+  };
+  projectorState.value = payload;
+  publishProjectorState(payload, sessionId);
   if (!isFirebaseConfigured) {
     reportShareSyncError('Cloud sharing is unavailable because Firebase is not configured.');
     return;
@@ -544,7 +549,7 @@ function syncState(): void {
     return;
   }
 
-  void publishFirestoreProjectorState(sessionId, projectorState.value)
+  void publishFirestoreProjectorState(sessionId, payload)
     .then(() => {
       shareSyncError.value = '';
       hasNotifiedCloudSyncError = false;

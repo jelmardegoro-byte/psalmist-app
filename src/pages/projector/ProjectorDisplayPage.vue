@@ -79,8 +79,6 @@ let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribe: (() => void) | null = null;
 let unsubscribeRemote: (() => void) | null = null;
 let resizeObserver: ResizeObserver | null = null;
-let sessionFreshnessCheck: ReturnType<typeof setInterval> | null = null;
-const SESSION_STALE_AFTER_MS = 90_000;
 
 const lyricsStyle = computed(() => ({
   '--font-scale': String((state.value.fontSizeScale || 1) * fitMultiplier.value),
@@ -164,39 +162,39 @@ watch(
 );
 
 onMounted(() => {
-  if (sessionId.value) {
-    const showWaitingIfStale = () => {
-      const updatedAt = Number(state.value.updatedAt);
-      if (!updatedAt || Date.now() - updatedAt > SESSION_STALE_AFTER_MS) {
-        state.value = { ...DEFAULT_PROJECTOR_STATE };
-        remoteError.value = 'Waiting for host to go live…';
-      }
-    };
+  const applyIncomingState = (next: ProjectorState) => {
+    if ((next.updatedAt || 0) >= (state.value.updatedAt || 0)) {
+      state.value = next;
+      remoteError.value = '';
+    }
+  };
 
+  if (sessionId.value) {
+    const localCached = loadProjectorState(sessionId.value);
+    if (localCached.slide || localCached.cleared || localCached.blackout) {
+      state.value = localCached;
+    }
+
+    unsubscribe = subscribeToProjectorState(applyIncomingState, sessionId.value);
     unsubscribeRemote = subscribeToFirestoreProjectorState(
       sessionId.value,
       (next) => {
         if (!next) {
-          state.value = { ...DEFAULT_PROJECTOR_STATE };
-          remoteError.value = 'Waiting for host to go live…';
+          if (!state.value.slide && !state.value.cleared && !state.value.blackout) {
+            remoteError.value = 'Waiting for host to go live…';
+          }
           return;
         }
-        state.value = next;
-        showWaitingIfStale();
-        if (
-          Number(next.updatedAt) &&
-          Date.now() - Number(next.updatedAt) <= SESSION_STALE_AFTER_MS
-        ) {
-          remoteError.value = '';
-        }
+        applyIncomingState(next);
       },
       (err) => {
-        remoteError.value = /permission/i.test(err.message)
-          ? 'Live session blocked by Firestore rules — deploy updated firestore.rules.'
-          : 'Unable to connect to live session.';
+        if (!state.value.slide) {
+          remoteError.value = /permission/i.test(err.message)
+            ? 'Live session blocked by Firestore rules — deploy updated firestore.rules.'
+            : 'Unable to connect to live session.';
+        }
       },
     );
-    sessionFreshnessCheck = setInterval(showWaitingIfStale, 10_000);
   } else {
     state.value = loadProjectorState();
     unsubscribe = subscribeToProjectorState((next) => {
@@ -218,7 +216,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unsubscribe?.();
   unsubscribeRemote?.();
-  if (sessionFreshnessCheck) clearInterval(sessionFreshnessCheck);
   resizeObserver?.disconnect();
   if (hideTimer) clearTimeout(hideTimer);
   document.removeEventListener('fullscreenchange', handleFullscreenChange);

@@ -232,8 +232,24 @@ export async function publishFirestoreProjectorState(
   state: ProjectorState,
 ): Promise<void> {
   if (!db || !sessionId) return;
+  const sanitizedSlide = state.slide
+    ? {
+        songId: state.slide.songId ?? '',
+        songTitle: state.slide.songTitle ?? '',
+        artist: state.slide.artist ?? '',
+        sectionId: state.slide.sectionId ?? '',
+        sectionLabel: state.slide.sectionLabel ?? '',
+        lines: Array.isArray(state.slide.lines) ? state.slide.lines : [],
+      }
+    : null;
+
   await setDoc(doc(db, PROJECTOR_SESSIONS_COLLECTION, sessionId), {
-    ...state,
+    slide: sanitizedSlide,
+    cleared: Boolean(state.cleared),
+    blackout: Boolean(state.blackout),
+    fontSizeScale: Number(state.fontSizeScale) || 1,
+    theme: state.theme ?? 'midnight',
+    showSongTitle: Boolean(state.showSongTitle),
     updatedAt: Date.now(),
   });
 }
