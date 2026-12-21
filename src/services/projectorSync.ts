@@ -25,20 +25,29 @@ const CHANNEL_NAME = 'psalmist-projector';
 const STORAGE_KEY = 'psalmist_projector_state_v1';
 const SESSION_ID_KEY = 'psalmist_projector_session_id_v1';
 
-export function getStoredProjectorSessionId(): string {
+function scopedKey(key: string, scopeId?: string): string {
+  return scopeId ? `${key}:${encodeURIComponent(scopeId)}` : key;
+}
+
+export function getStoredProjectorSessionId(userId?: string): string {
   try {
-    return localStorage.getItem(SESSION_ID_KEY)?.trim() ?? '';
+    return localStorage.getItem(scopedKey(SESSION_ID_KEY, userId))?.trim() ?? '';
   } catch {
     return '';
   }
 }
 
-export function getOrCreateProjectorSessionId(): string {
+export function getOrCreateProjectorSessionId(userId?: string): string {
   try {
-    const existing = localStorage.getItem(SESSION_ID_KEY)?.trim();
+    const key = scopedKey(SESSION_ID_KEY, userId);
+    const existing = getStoredProjectorSessionId(userId);
     if (existing) return existing;
     const created = Math.random().toString(36).slice(2, 10);
-    localStorage.setItem(SESSION_ID_KEY, created);
+    localStorage.setItem(key, created);
+    if (userId) {
+      localStorage.removeItem(SESSION_ID_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+    }
     return created;
   } catch {
     return Math.random().toString(36).slice(2, 10);
@@ -134,9 +143,9 @@ export function buildSongSlides(song: Song, maxLinesPerSlide = 4): ProjectorSlid
   return slides;
 }
 
-export function loadProjectorState(): ProjectorState {
+export function loadProjectorState(sessionId?: string): ProjectorState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(scopedKey(STORAGE_KEY, sessionId));
     if (!raw) return { ...DEFAULT_PROJECTOR_STATE };
     const parsed = JSON.parse(raw) as Partial<ProjectorState>;
     return {
@@ -148,20 +157,20 @@ export function loadProjectorState(): ProjectorState {
   }
 }
 
-export function publishProjectorState(state: ProjectorState): void {
+export function publishProjectorState(state: ProjectorState, sessionId?: string): void {
   const payload: ProjectorState = {
     ...state,
     updatedAt: Date.now(),
   };
 
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    localStorage.setItem(scopedKey(STORAGE_KEY, sessionId), JSON.stringify(payload));
   } catch {
     // Ignore storage quota errors
   }
 
   if (typeof BroadcastChannel !== 'undefined') {
-    const channel = new BroadcastChannel(CHANNEL_NAME);
+    const channel = new BroadcastChannel(scopedKey(CHANNEL_NAME, sessionId));
     channel.postMessage(payload);
     channel.close();
   }
@@ -169,18 +178,19 @@ export function publishProjectorState(state: ProjectorState): void {
 
 export function subscribeToProjectorState(
   onUpdate: (state: ProjectorState) => void,
+  sessionId?: string,
 ): () => void {
   let channel: BroadcastChannel | null = null;
 
   if (typeof BroadcastChannel !== 'undefined') {
-    channel = new BroadcastChannel(CHANNEL_NAME);
+    channel = new BroadcastChannel(scopedKey(CHANNEL_NAME, sessionId));
     channel.onmessage = (event: MessageEvent<ProjectorState>) => {
       if (event.data) onUpdate(event.data);
     };
   }
 
   const handleStorage = (event: StorageEvent) => {
-    if (event.key !== STORAGE_KEY || !event.newValue) return;
+    if (event.key !== scopedKey(STORAGE_KEY, sessionId) || !event.newValue) return;
     try {
       onUpdate(JSON.parse(event.newValue) as ProjectorState);
     } catch {

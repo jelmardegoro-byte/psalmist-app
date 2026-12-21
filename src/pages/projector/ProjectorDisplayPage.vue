@@ -2,7 +2,10 @@
   <div
     ref="stageRef"
     class="projector-stage"
-    :class="[`theme--${state.theme}`, { 'is-blackout': state.blackout, 'cursor-hidden': !controlsVisible }]"
+    :class="[
+      `theme--${state.theme}`,
+      { 'is-blackout': state.blackout, 'cursor-hidden': !controlsVisible },
+    ]"
     @mousemove="revealControls"
     @dblclick="toggleFullscreen"
   >
@@ -14,7 +17,11 @@
         </div>
 
         <div class="lyrics-block" :style="lyricsStyle">
-          <p v-for="(line, index) in state.slide.lines" :key="`${state.slide.sectionId}-${index}`" class="lyric-line">
+          <p
+            v-for="(line, index) in state.slide.lines"
+            :key="`${state.slide.sectionId}-${index}`"
+            class="lyric-line"
+          >
             {{ line }}
           </p>
         </div>
@@ -48,7 +55,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router';
 import { subscribeToFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
-  getStoredProjectorSessionId,
+  DEFAULT_PROJECTOR_STATE,
   loadProjectorState,
   subscribeToProjectorState,
   type ProjectorState,
@@ -59,13 +66,10 @@ const sessionId = computed(() => {
   const raw = route.query.session;
   return typeof raw === 'string' ? raw.trim().replace(/[\\/]+$/, '') : '';
 });
-const sharesLocalSession = computed(
-  () => Boolean(sessionId.value) && sessionId.value === getStoredProjectorSessionId(),
-);
 
 const stageRef = ref<HTMLElement | null>(null);
 const slideContainerRef = ref<HTMLElement | null>(null);
-const state = ref<ProjectorState>(loadProjectorState());
+const state = ref<ProjectorState>({ ...DEFAULT_PROJECTOR_STATE });
 const isFullscreen = ref(false);
 const controlsVisible = ref(true);
 const fitMultiplier = ref(1);
@@ -75,6 +79,8 @@ let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribe: (() => void) | null = null;
 let unsubscribeRemote: (() => void) | null = null;
 let resizeObserver: ResizeObserver | null = null;
+let sessionFreshnessCheck: ReturnType<typeof setInterval> | null = null;
+const SESSION_STALE_AFTER_MS = 90_000;
 
 const lyricsStyle = computed(() => ({
   '--font-scale': String((state.value.fontSizeScale || 1) * fitMultiplier.value),
@@ -158,22 +164,30 @@ watch(
 );
 
 onMounted(() => {
-  unsubscribe = subscribeToProjectorState((next) => {
-    if (!sessionId.value || sharesLocalSession.value) {
-      state.value = next;
-    }
-  });
   if (sessionId.value) {
+    const showWaitingIfStale = () => {
+      const updatedAt = Number(state.value.updatedAt);
+      if (!updatedAt || Date.now() - updatedAt > SESSION_STALE_AFTER_MS) {
+        state.value = { ...DEFAULT_PROJECTOR_STATE };
+        remoteError.value = 'Waiting for host to go live…';
+      }
+    };
+
     unsubscribeRemote = subscribeToFirestoreProjectorState(
       sessionId.value,
       (next) => {
         if (!next) {
-          remoteError.value = sharesLocalSession.value ? '' : 'Waiting for host to go live…';
+          state.value = { ...DEFAULT_PROJECTOR_STATE };
+          remoteError.value = 'Waiting for host to go live…';
           return;
         }
-        remoteError.value = '';
-        if (!sharesLocalSession.value || next.updatedAt >= state.value.updatedAt) {
-          state.value = next;
+        state.value = next;
+        showWaitingIfStale();
+        if (
+          Number(next.updatedAt) &&
+          Date.now() - Number(next.updatedAt) <= SESSION_STALE_AFTER_MS
+        ) {
+          remoteError.value = '';
         }
       },
       (err) => {
@@ -182,6 +196,12 @@ onMounted(() => {
           : 'Unable to connect to live session.';
       },
     );
+    sessionFreshnessCheck = setInterval(showWaitingIfStale, 10_000);
+  } else {
+    state.value = loadProjectorState();
+    unsubscribe = subscribeToProjectorState((next) => {
+      state.value = next;
+    });
   }
   revealControls();
   void fitSlideToViewport();
@@ -198,6 +218,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unsubscribe?.();
   unsubscribeRemote?.();
+  if (sessionFreshnessCheck) clearInterval(sessionFreshnessCheck);
   resizeObserver?.disconnect();
   if (hideTimer) clearTimeout(hideTimer);
   document.removeEventListener('fullscreenchange', handleFullscreenChange);

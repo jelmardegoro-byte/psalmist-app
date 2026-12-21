@@ -97,7 +97,15 @@
           <div v-if="queueSongs.length && !searchQuery.trim()" class="queue-section">
             <div class="sub-label">
               <span>CURRENT LINEUP ({{ queueSongs.length }})</span>
-              <q-btn flat dense no-caps size="xs" color="grey-4" label="Clear" @click="queueSongIds = []" />
+              <q-btn
+                flat
+                dense
+                no-caps
+                size="xs"
+                color="grey-4"
+                label="Clear"
+                @click="queueSongIds = []"
+              />
             </div>
             <div class="song-results">
               <div
@@ -127,7 +135,11 @@
 
           <div class="sub-label">
             <span>
-              {{ searchQuery.trim() ? `SEARCH RESULTS (${filteredSongs.length})` : `ALL SONGS (${filteredSongs.length})` }}
+              {{
+                searchQuery.trim()
+                  ? `SEARCH RESULTS (${filteredSongs.length})`
+                  : `ALL SONGS (${filteredSongs.length})`
+              }}
             </span>
           </div>
 
@@ -181,7 +193,12 @@
         <!-- Right column: Live Preview + Slides -->
         <section class="panel stage-panel">
           <div class="preview-header">
-            <div class="live-indicator" :class="{ offline: !projectorState.slide || projectorState.cleared || projectorState.blackout }">
+            <div
+              class="live-indicator"
+              :class="{
+                offline: !projectorState.slide || projectorState.cleared || projectorState.blackout,
+              }"
+            >
               <span class="live-dot" />
               <span>
                 {{
@@ -265,7 +282,11 @@
                 </div>
               </div>
               <div v-else class="preview-standby">
-                {{ projectorState.cleared ? 'Lyrics Cleared (Background Only)' : 'Select a song or slide to project' }}
+                {{
+                  projectorState.cleared
+                    ? 'Lyrics Cleared (Background Only)'
+                    : 'Select a song or slide to project'
+                }}
               </div>
             </template>
             <div v-else class="preview-standby">Screen Blackout Active</div>
@@ -275,7 +296,9 @@
             <div class="selected-song-heading">
               <template v-if="selectedSong">
                 <strong>{{ selectedSong.title }}</strong>
-                <span class="text-grey-4"> · {{ slides.length }} {{ slides.length === 1 ? 'slide' : 'slides' }}</span>
+                <span class="text-grey-4">
+                  · {{ slides.length }} {{ slides.length === 1 ? 'slide' : 'slides' }}</span
+                >
               </template>
               <template v-else>
                 <span class="text-grey-4">Select a song on the left</span>
@@ -414,11 +437,12 @@ const selectedSetListId = ref<string | null>(null);
 const queueSongIds = ref<string[]>([]);
 const selectedSongId = ref<string | null>(null);
 const maxLinesPerSlide = ref<number>(4);
-const projectorState = ref<ProjectorState>(loadProjectorState());
-const sessionId = getOrCreateProjectorSessionId();
+const sessionId = getOrCreateProjectorSessionId(store.user?.id);
+const projectorState = ref<ProjectorState>(loadProjectorState(sessionId));
 const shareQrDialogOpen = ref(false);
 const shareSyncError = ref('');
 let hasNotifiedCloudSyncError = false;
+let shareHeartbeat: ReturnType<typeof setInterval> | null = null;
 
 const shareUrl = computed(() => {
   const resolved = router.resolve({
@@ -505,7 +529,7 @@ const canGoNext = computed(
 );
 
 function syncState(): void {
-  publishProjectorState(projectorState.value);
+  publishProjectorState(projectorState.value, sessionId);
   if (!isFirebaseConfigured) {
     reportShareSyncError('Cloud sharing is unavailable because Firebase is not configured.');
     return;
@@ -603,10 +627,10 @@ function isSlideLive(slide: ProjectorSlide): boolean {
   const live = projectorState.value.slide;
   return Boolean(
     live &&
-      !projectorState.value.cleared &&
-      !projectorState.value.blackout &&
-      live.songId === slide.songId &&
-      live.sectionId === slide.sectionId,
+    !projectorState.value.cleared &&
+    !projectorState.value.blackout &&
+    live.songId === slide.songId &&
+    live.sectionId === slide.sectionId,
   );
 }
 
@@ -641,7 +665,10 @@ function toggleBlackout(): void {
 }
 
 function adjustFontScale(delta: number): void {
-  const next = Math.min(2.2, Math.max(0.5, Number((projectorState.value.fontSizeScale + delta).toFixed(2))));
+  const next = Math.min(
+    2.2,
+    Math.max(0.5, Number((projectorState.value.fontSizeScale + delta).toFixed(2))),
+  );
   projectorState.value = {
     ...projectorState.value,
     fontSizeScale: next,
@@ -705,10 +732,13 @@ onMounted(() => {
     selectedSongId.value = projectorState.value.slide.songId;
   }
 
+  syncState();
+  shareHeartbeat = setInterval(syncState, 20_000);
   window.addEventListener('keydown', handleKeydown);
 });
 
 onBeforeUnmount(() => {
+  if (shareHeartbeat) clearInterval(shareHeartbeat);
   window.removeEventListener('keydown', handleKeydown);
 });
 </script>
@@ -814,7 +844,9 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.07);
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .song-result-item:hover {
@@ -990,7 +1022,10 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.04);
   color: #e6eef6;
   cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+  transition:
+    transform 0.12s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .slide-card:hover {
