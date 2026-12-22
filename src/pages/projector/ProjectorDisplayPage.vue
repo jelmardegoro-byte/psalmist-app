@@ -33,6 +33,10 @@
       </div>
     </template>
 
+    <div v-if="showTimer && !state.blackout" class="projector-timer" aria-label="Countdown timer">
+      {{ timerLabel }}
+    </div>
+
     <div v-show="controlsVisible" class="floating-controls">
       <q-btn
         round
@@ -56,6 +60,7 @@ import { useRoute } from 'vue-router';
 import { subscribeToFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
   DEFAULT_PROJECTOR_STATE,
+  formatTimerRemaining,
   loadProjectorState,
   subscribeToProjectorState,
   type ProjectorState,
@@ -74,8 +79,10 @@ const isFullscreen = ref(false);
 const controlsVisible = ref(true);
 const fitMultiplier = ref(1);
 const remoteError = ref('');
+const nowTick = ref(Date.now());
 
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
+let timerTick: ReturnType<typeof setInterval> | null = null;
 let unsubscribe: (() => void) | null = null;
 let unsubscribeRemote: (() => void) | null = null;
 let resizeObserver: ResizeObserver | null = null;
@@ -83,6 +90,14 @@ let resizeObserver: ResizeObserver | null = null;
 const lyricsStyle = computed(() => ({
   '--font-scale': String((state.value.fontSizeScale || 1) * fitMultiplier.value),
 }));
+
+const timerRemainingMs = computed(() => {
+  const endsAt = state.value.timerEndsAt;
+  if (typeof endsAt !== 'number' || !Number.isFinite(endsAt)) return 0;
+  return Math.max(0, endsAt - nowTick.value);
+});
+const showTimer = computed(() => timerRemainingMs.value > 0);
+const timerLabel = computed(() => formatTimerRemaining(timerRemainingMs.value));
 
 async function fitSlideToViewport(): Promise<void> {
   fitMultiplier.value = 1;
@@ -211,6 +226,9 @@ onMounted(() => {
   }
   document.addEventListener('fullscreenchange', handleFullscreenChange);
   window.addEventListener('keydown', handleKeydown);
+  timerTick = setInterval(() => {
+    nowTick.value = Date.now();
+  }, 500);
 });
 
 onBeforeUnmount(() => {
@@ -218,6 +236,7 @@ onBeforeUnmount(() => {
   unsubscribeRemote?.();
   resizeObserver?.disconnect();
   if (hideTimer) clearTimeout(hideTimer);
+  if (timerTick) clearInterval(timerTick);
   document.removeEventListener('fullscreenchange', handleFullscreenChange);
   window.removeEventListener('keydown', handleKeydown);
 });
@@ -311,6 +330,29 @@ onBeforeUnmount(() => {
 
 .projector-stage.is-blackout {
   background: #000000 !important;
+}
+
+.projector-timer {
+  position: absolute;
+  top: clamp(18px, 3vh, 36px);
+  right: clamp(20px, 3.5vw, 48px);
+  z-index: 5;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: clamp(1.1rem, 2.2vw, 2rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.projector-stage.theme--clean-light .projector-timer {
+  background: rgba(11, 29, 51, 0.08);
+  border-color: rgba(11, 29, 51, 0.18);
+  color: #0b1d33;
 }
 
 .slide-container {

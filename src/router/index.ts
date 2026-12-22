@@ -36,7 +36,7 @@ export default defineRouter((/* { store, ssrContext } */) => {
   });
 
   Router.beforeEach(async (to) => {
-    if (to.path === '/projector') return true;
+    if (to.meta.public) return true;
     const store = useWorshipStore();
     await store.initializeAuth();
     const authenticated = Boolean(store.user);

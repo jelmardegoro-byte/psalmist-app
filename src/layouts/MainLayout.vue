@@ -80,6 +80,18 @@
                   </q-item-section>
                 </q-item>
                 <q-separator dark />
+                <q-item clickable v-close-popup @click="shortcutsOpen = true">
+                  <q-item-section avatar>
+                    <q-icon name="keyboard" />
+                  </q-item-section>
+                  <q-item-section>Keyboard Shortcuts</q-item-section>
+                </q-item>
+                <q-item clickable v-close-popup :to="{ path: '/account' }">
+                  <q-item-section avatar>
+                    <q-icon name="manage_accounts" />
+                  </q-item-section>
+                  <q-item-section>My Account</q-item-section>
+                </q-item>
                 <q-item clickable v-close-popup @click="logout">
                   <q-item-section avatar>
                     <q-icon name="logout" color="red-3" />
@@ -94,6 +106,7 @@
     </q-header>
 
     <q-page-container class="app-page-container">
+      <InstallPrompt />
       <router-view />
       <AppFooter />
     </q-page-container>
@@ -112,6 +125,8 @@
         </router-link>
       </nav>
     </q-footer>
+
+    <ShortcutsHelpDialog v-model="shortcutsOpen" />
   </q-layout>
 </template>
 
@@ -119,26 +134,41 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppFooter from '@/components/AppFooter.vue';
+import InstallPrompt from '@/components/InstallPrompt.vue';
+import ShortcutsHelpDialog from '@/components/ShortcutsHelpDialog.vue';
 import { useWorshipStore } from '@/stores/worship';
 
 const route = useRoute();
 const router = useRouter();
 const store = useWorshipStore();
 const avatarFailed = ref(false);
+const shortcutsOpen = ref(false);
 const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine);
 
 function updateOnlineStatus(): void {
   isOnline.value = navigator.onLine;
 }
 
+function handleShortcutKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null;
+  const isTyping =
+    target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+  if (event.key === '?' && !isTyping) {
+    event.preventDefault();
+    shortcutsOpen.value = true;
+  }
+}
+
 onMounted(() => {
   window.addEventListener('online', updateOnlineStatus);
   window.addEventListener('offline', updateOnlineStatus);
+  window.addEventListener('keydown', handleShortcutKeydown);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('online', updateOnlineStatus);
   window.removeEventListener('offline', updateOnlineStatus);
+  window.removeEventListener('keydown', handleShortcutKeydown);
 });
 
 watch(
@@ -242,11 +272,18 @@ function logout(): void {
   font-size: 0.9rem;
   font-weight: 500;
   transition: background 0.15s ease, color 0.15s ease;
+  outline: none;
 }
 
 .nav-link:hover {
   background: rgba(255, 255, 255, 0.07);
   color: #f4f8fb;
+}
+
+.nav-link:focus-visible {
+  background: rgba(195, 163, 91, 0.12);
+  outline: 2px solid rgba(195, 163, 91, 0.4);
+  outline-offset: 2px;
 }
 
 .nav-link.active {
@@ -267,6 +304,17 @@ function logout(): void {
   font-size: 0.76rem;
   font-weight: 600;
   white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.offline-pill:hover {
+  background: rgba(195, 163, 91, 0.24);
+  border-color: rgba(240, 217, 149, 0.5);
+}
+
+.offline-pill:focus-visible {
+  outline: 2px solid rgba(195, 163, 91, 0.4);
+  outline-offset: 2px;
 }
 
 .account-pill {
@@ -348,6 +396,10 @@ function logout(): void {
   transition: color 0.15s ease;
 }
 
+.bottom-nav-item:hover {
+  color: #f0d995;
+}
+
 .bottom-nav-item.active {
   color: #f0d995;
   font-weight: 700;
@@ -365,6 +417,7 @@ function logout(): void {
 
 .bottom-nav-item:focus-visible {
   background: rgba(195, 163, 91, 0.12);
+  outline: none;
 }
 
 @media (max-width: 860px) {
@@ -384,6 +437,12 @@ function logout(): void {
 
   .app-page-container {
     padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-spin {
+    animation: none;
   }
 }
 </style>

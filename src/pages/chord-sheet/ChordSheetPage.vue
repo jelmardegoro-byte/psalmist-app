@@ -28,6 +28,17 @@
             aria-label="Increase text size"
             @click="fontSize = Math.min(22, fontSize + 1)"
           />
+          <q-btn
+            dense
+            no-caps
+            unelevated
+            color="secondary"
+            text-color="dark"
+            icon="print"
+            label="Print"
+            class="print-btn q-ml-sm"
+            @click="printSheet"
+          />
         </div>
       </div>
 
@@ -568,6 +579,10 @@ function transposeText(text: string, sourceKey?: string): string {
   const preferFlats = playKey.value.includes('b');
   return transposeChord(text, semitoneDifference(fromKey, playKey.value), preferFlats);
 }
+
+function printSheet(): void {
+  window.print();
+}
 </script>
 
 <style scoped>
@@ -945,6 +960,96 @@ function transposeText(text: string, sourceKey?: string): string {
   .key-badge {
     padding: 6px 10px;
     text-align: right;
+  }
+}
+
+@media print {
+  .screen-header,
+  .controls,
+  .print-btn {
+    display: none !important;
+  }
+
+  .screen-container {
+    max-width: none;
+    padding: 0;
+  }
+
+  .sheet-workspace,
+  .sheet-workspace--with-chart {
+    display: block;
+  }
+
+  .dark-panel,
+  .sheet {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .sheet-heading {
+    border-bottom: 1px solid #999;
+  }
+
+  .sheet-heading h2,
+  .artist-line,
+  .lyrics,
+  .tile-value {
+    color: #000000 !important;
+  }
+
+  .artist-line,
+  .dot {
+    color: #444 !important;
+  }
+
+  .key-badge {
+    color: #000000 !important;
+    border-color: #999 !important;
+    background: none !important;
+  }
+
+  .key-badge span {
+    color: #333 !important;
+  }
+
+  .song-section {
+    break-inside: avoid;
+  }
+
+  .song-section h3 {
+    color: #000000 !important;
+  }
+
+  .chords {
+    color: #0000aa !important;
+  }
+
+  .chord-chart-panel {
+    margin-bottom: 16px;
+  }
+
+  .chord-chart-title,
+  .chord-chart-key-pill,
+  .col-bass,
+  .col-under {
+    color: #000000 !important;
+  }
+
+  .capo-shift-banner,
+  .inline-section-chart,
+  .chord-cell {
+    background: none !important;
+    border-color: #999 !important;
+    color: #000000 !important;
+  }
+
+  .chords,
+  .lyrics {
+    overflow: visible;
+    white-space: pre-wrap;
   }
 }
 </style>

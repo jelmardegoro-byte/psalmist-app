@@ -81,27 +81,98 @@ const BOOK_ALIASES: Record<string, string> = {
 let kjvCache: BibleBook[] | null = null;
 let kjvPromise: Promise<BibleBook[]> | null = null;
 
+const BIBLE_DB_NAME = 'psalmist-bible';
+const BIBLE_STORE_NAME = 'bible';
+const KJV_CACHE_KEY = 'kjv-v1';
+
+/** Opens the tiny IndexedDB used to cache the KJV Bible for offline use. */
+function openBibleDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.open(BIBLE_DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(BIBLE_STORE_NAME)) {
+          db.createObjectStore(BIBLE_STORE_NAME);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+      request.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readCachedKjv(): Promise<BibleBook[] | null> {
+  const db = await openBibleDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(BIBLE_STORE_NAME, 'readonly');
+      const req = tx.objectStore(BIBLE_STORE_NAME).get(KJV_CACHE_KEY);
+      req.onsuccess = () => {
+        const value = req.result as BibleBook[] | undefined;
+        resolve(Array.isArray(value) && value.length ? value : null);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeCachedKjv(books: BibleBook[]): Promise<void> {
+  const db = await openBibleDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(BIBLE_STORE_NAME, 'readwrite');
+      tx.objectStore(BIBLE_STORE_NAME).put(books, KJV_CACHE_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
 /**
- * Lazy-loads the offline KJV Bible JSON from public/bible/kjv.json.
+ * Lazy-loads the KJV Bible from public/bible/kjv.json, serving from the
+ * IndexedDB cache when available so scripture lookup keeps working offline.
  */
 export async function loadKjvBible(): Promise<BibleBook[]> {
   if (kjvCache) return kjvCache;
   if (!kjvPromise) {
-    kjvPromise = fetch('/bible/kjv.json')
-      .then((res) => {
-        if (!res.ok) throw new Error('Could not load offline KJV Bible.');
-        return res.json() as Promise<BibleBook[]>;
-      })
-      .then((books) => {
-        kjvCache = books;
-        return books;
-      })
-      .catch((err) => {
-        kjvPromise = null;
-        throw err;
-      });
+    kjvPromise = (async () => {
+      const cached = await readCachedKjv();
+      if (cached) {
+        kjvCache = cached;
+        return cached;
+      }
+      const res = await fetch('/bible/kjv.json');
+      if (!res.ok) throw new Error('Could not load offline KJV Bible.');
+      const books = (await res.json()) as BibleBook[];
+      kjvCache = books;
+      void writeCachedKjv(books);
+      return books;
+    })().catch((err) => {
+      kjvPromise = null;
+      throw err;
+    });
   }
   return kjvPromise;
+}
+
+/**
+ * Warms the KJV cache in the background (fetch once, then IndexedDB) so
+ * scripture projection stays available when the network drops later.
+ */
+export function preloadKjvBible(): void {
+  void loadKjvBible().catch(() => undefined);
 }
 
 function normalizeBookToken(input: string): string {

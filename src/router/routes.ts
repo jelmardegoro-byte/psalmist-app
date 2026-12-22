@@ -10,6 +10,12 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/projector',
     component: () => import('@/pages/projector/ProjectorDisplayPage.vue'),
+    meta: { public: true },
+  },
+  {
+    path: '/shared-setlist/:shareId',
+    component: () => import('@/pages/shared/SharedSetListPage.vue'),
+    meta: { public: true },
   },
   {
     path: '/',
@@ -22,6 +28,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'setlists', component: () => import('@/pages/setlist/SetListBuilderPage.vue'), meta: { requiresAuth: true } },
       { path: 'project', component: () => import('@/pages/projector/LiveProjectorConsolePage.vue'), meta: { requiresAuth: true } },
       { path: 'history', component: () => import('@/pages/history/SetListHistoryPage.vue'), meta: { requiresAuth: true } },
+      { path: 'account', component: () => import('@/pages/account/AccountPage.vue'), meta: { requiresAuth: true } },
       { path: 'users', component: () => import('@/pages/users/UserManagementPage.vue'), meta: { requiresAuth: true, requiresSu: true } },
     ],
   },

@@ -54,10 +54,39 @@ export const useWorshipStore = defineStore('worship', () => {
   const usersSyncError = ref('');
   const authInitializationError = ref('');
   const authReady = ref(false);
+
+  /**
+   * True when the member's subscription is expired/canceled or past its expiry date.
+   * Super users bypass subscription checks.
+   */
+  function isSubscriptionLapsed(member: User): boolean {
+    if (member.role === 'su') return false;
+    if (member.subscriptionStatus === 'expired' || member.subscriptionStatus === 'canceled') {
+      return true;
+    }
+    if (!member.subscriptionExpiresAt) return false;
+    const expiresAt = Date.parse(member.subscriptionExpiresAt);
+    return Number.isFinite(expiresAt) && expiresAt < Date.now();
+  }
+
   const isSuperUser = computed(() => user.value?.role === 'su');
-  const hasActiveAccess = computed(() =>
-    Boolean(user.value && (user.value.role === 'su' || user.value.status === 'active')),
-  );
+  const subscriptionLapsed = computed(() => {
+    const member = user.value;
+    return Boolean(member && isSubscriptionLapsed(member));
+  });
+  const subscriptionDaysLeft = computed<number | null>(() => {
+    const member = user.value;
+    if (!member || member.role === 'su' || !member.subscriptionExpiresAt) return null;
+    const expiresAt = Date.parse(member.subscriptionExpiresAt);
+    if (!Number.isFinite(expiresAt)) return null;
+    return Math.floor((expiresAt - Date.now()) / 86_400_000);
+  });
+  const hasActiveAccess = computed(() => {
+    const member = user.value;
+    if (!member) return false;
+    if (member.role === 'su') return true;
+    return member.status === 'active' && !isSubscriptionLapsed(member);
+  });
   const songs = ref<Song[]>(songRepository.list());
   const setLists = ref<SetList[]>(setListRepository.list());
   const themes = computed(() => {
@@ -177,7 +206,10 @@ export const useWorshipStore = defineStore('worship', () => {
 
   function applyUserState(nextUser: User | null): void {
     user.value = nextUser;
-    if (nextUser && (nextUser.role === 'su' || nextUser.status === 'active')) {
+    const canUseWorkspace = nextUser
+      ? nextUser.role === 'su' || (nextUser.status === 'active' && !isSubscriptionLapsed(nextUser))
+      : false;
+    if (canUseWorkspace) {
       startCloudSync();
     } else {
       stopCloudSync();
@@ -454,6 +486,8 @@ export const useWorshipStore = defineStore('worship', () => {
     authInitializationError,
     authReady,
     isSuperUser,
+    subscriptionLapsed,
+    subscriptionDaysLeft,
     hasActiveAccess,
     cloudSyncActive,
     songs,

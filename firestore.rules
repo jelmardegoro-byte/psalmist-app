@@ -63,5 +63,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isActiveUser() || isSu();
     }
+
+    match /sharedSetLists/{shareId} {
+      allow read: if true;
+      allow write: if isActiveUser() || isSu();
+    }
   }
 }

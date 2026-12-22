@@ -208,6 +208,18 @@
               :disable="!entries.length"
               @click="previewOpen = true"
             />
+            <span class="share-btn-wrap">
+              <q-btn
+                outline
+                no-caps
+                color="secondary"
+                icon="share"
+                label="Share"
+                :disable="!editingSetListId || !entries.length"
+                @click="shareDialogOpen = true"
+              />
+              <q-tooltip v-if="!editingSetListId">Save the set list first to share it</q-tooltip>
+            </span>
             <q-btn
               color="positive"
               no-caps
@@ -267,6 +279,8 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <ShareSetListDialog v-model="shareDialogOpen" :set-list="shareableSetList" />
   </q-page>
 </template>
 
@@ -277,7 +291,9 @@ import { useQuasar } from 'quasar';
 import type { SetList, SetListSong, Song } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { semitoneDifference } from '@/utils/chords';
+import { darkDialog } from '@/utils/darkDialog';
 import { matchesSongQuery } from '@/utils/songSearch';
+import ShareSetListDialog from '@/components/ShareSetListDialog.vue';
 
 const $q = useQuasar();
 const route = useRoute();
@@ -304,6 +320,21 @@ const entries = ref<SetListSong[]>([]);
 const previewOpen = ref(false);
 const editingSetListId = ref<string | null>(null);
 const editingCreatedAt = ref<string | null>(null);
+const shareDialogOpen = ref(false);
+
+const shareableSetList = computed<SetList | null>(() => {
+  if (!editingSetListId.value) return null;
+  const now = new Date().toISOString();
+  return {
+    id: editingSetListId.value,
+    title: title.value.trim() || 'Untitled Set List',
+    serviceDate: serviceDate.value,
+    serviceType: serviceType.value,
+    songs: entries.value.map((entry) => ({ ...entry })),
+    createdAt: editingCreatedAt.value ?? now,
+    updatedAt: now,
+  };
+});
 
 const keys = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
@@ -382,11 +413,13 @@ function entryCount(songId: string): number {
 function addSong(song: Song): void {
   const duplicate = entries.value.some((entry) => entry.songId === song.id);
   if (duplicate) {
-    $q.dialog({
-      title: 'Duplicate Song',
-      message: `"${song.title}" is already in this set list. Add it again?`,
-      cancel: true,
-    }).onOk(() => addEntry(song));
+    $q.dialog(
+      darkDialog({
+        title: 'Duplicate Song',
+        message: `"${song.title}" is already in this set list. Add it again?`,
+        cancel: true,
+      }),
+    ).onOk(() => addEntry(song));
     return;
   }
   addEntry(song);
@@ -422,11 +455,13 @@ function moveEntry(index: number, delta: number): void {
 
 function clearSetList(): void {
   if (!entries.value.length) return;
-  $q.dialog({
-    title: 'Clear Set List',
-    message: 'Remove all songs from this set list?',
-    cancel: true,
-  }).onOk(() => {
+  $q.dialog(
+    darkDialog({
+      title: 'Clear Set List',
+      message: 'Remove all songs from this set list?',
+      cancel: true,
+    }),
+  ).onOk(() => {
     entries.value = [];
   });
 }
@@ -450,6 +485,13 @@ function saveSetList(): void {
     type: 'positive',
     message: isUpdate ? 'Set list updated' : 'Set list saved to history',
     actions: [
+      {
+        label: 'Share',
+        color: 'white',
+        handler: () => {
+          shareDialogOpen.value = true;
+        },
+      },
       {
         label: 'View History',
         color: 'white',
@@ -596,6 +638,10 @@ h2 {
   flex-wrap: wrap;
 }
 
+.share-btn-wrap {
+  display: inline-flex;
+}
+
 .preview-dialog {
   width: min(520px, 92vw);
 }
@@ -641,10 +687,26 @@ h2 {
 @media (max-width: 620px) {
   .setlist-row {
     grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 10px;
+  }
+
+  .setlist-row .order {
+    grid-row: 1;
+    align-self: center;
   }
 
   .setlist-row .entry-name {
     grid-column: 2 / -1;
+    grid-row: 1;
+  }
+
+  /* Key + Capo side-by-side on their own row */
+  .setlist-row .entry-name + .q-select {
+    grid-column: 2 / 3;
+  }
+
+  .setlist-row .entry-name + .q-select + .q-select {
+    grid-column: 3 / 4;
   }
 
   .setlist-row .entry-actions {

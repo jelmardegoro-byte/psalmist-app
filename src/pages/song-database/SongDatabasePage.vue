@@ -33,6 +33,7 @@
 
       <div class="toolbar dark-panel q-mt-md">
         <q-input
+          ref="searchInputRef"
           v-model="search"
           filled
           dark
@@ -50,6 +51,63 @@
           dense
           label="Theme"
         />
+        <q-select
+          v-model="keyFilter"
+          :options="['All', ...keys]"
+          filled
+          dark
+          dense
+          label="Key"
+        />
+        <q-input
+          v-model="bpmFilter"
+          filled
+          dark
+          dense
+          clearable
+          label="BPM"
+          placeholder="e.g. 76 or 75-105"
+        />
+      </div>
+
+      <div v-if="selectedSongs.length" class="bulk-bar dark-panel q-mt-md" role="region" aria-label="Bulk actions">
+        <div class="bulk-info">
+          <q-icon name="check_circle" color="secondary" size="20px" />
+          <span class="bulk-count">
+            {{ selectedSongs.length }} {{ selectedSongs.length === 1 ? 'song' : 'songs' }} selected
+          </span>
+        </div>
+        <div class="bulk-actions">
+          <q-btn
+            flat
+            dense
+            no-caps
+            size="sm"
+            color="grey-4"
+            label="Clear"
+            @click="selectedSongs = []"
+          />
+          <q-btn
+            outline
+            dense
+            no-caps
+            size="sm"
+            color="secondary"
+            icon="download"
+            label="Export Selected"
+            @click="exportSelected"
+          />
+          <q-btn
+            unelevated
+            dense
+            no-caps
+            size="sm"
+            color="negative"
+            icon="delete_sweep"
+            label="Delete Selected"
+            @click="confirmBulkDelete"
+          />
+        </div>
       </div>
 
       <template v-if="filteredSongs.length">
@@ -61,8 +119,19 @@
           flat
           dark
           :pagination="{ rowsPerPage: 15 }"
-          @row-click="(_evt, row) => openDetail(row)"
+          @row-click="handleRowClick"
         >
+          <template #body-cell-select="props">
+            <q-td :props="props" @click.stop>
+              <q-checkbox
+                :model-value="isSongSelected(props.row)"
+                color="secondary"
+                dense
+                :aria-label="`Select ${props.row.title}`"
+                @update:model-value="(checked) => toggleSongSelection(props.row, checked)"
+              />
+            </q-td>
+          </template>
           <template #body-cell-themes="props">
             <q-td :props="props">
               <div class="theme-chips">
@@ -135,6 +204,14 @@
             @click="openDetail(song)"
           >
             <div class="mobile-song-top">
+              <q-checkbox
+                :model-value="isSongSelected(song)"
+                color="secondary"
+                dense
+                :aria-label="`Select ${song.title}`"
+                @click.stop
+                @update:model-value="(checked) => toggleSongSelection(song, checked)"
+              />
               <div class="mobile-song-copy">
                 <h2 class="mobile-song-title">{{ song.title }}</h2>
                 <p class="mobile-song-artist">{{ song.artist || 'Unknown Artist' }}</p>
@@ -187,9 +264,9 @@
 
       <div v-else class="dark-panel empty-panel q-mt-md">
         <q-icon name="search_off" size="36px" color="secondary" />
-        <p class="q-ma-none">No songs match your current search or theme filter.</p>
+        <p class="q-ma-none">No songs match your current filters.</p>
         <q-btn
-          v-if="search || themeFilter !== 'All'"
+          v-if="search || themeFilter !== 'All' || keyFilter !== 'All' || bpmFilter"
           outline
           color="secondary"
           label="Clear filters"
@@ -197,6 +274,8 @@
           @click="
             search = '';
             themeFilter = 'All';
+            keyFilter = 'All';
+            bpmFilter = '';
           "
         />
       </div>
@@ -702,22 +781,27 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { useQuasar } from 'quasar';
+import { QInput, useQuasar } from 'quasar';
 import type { QTableColumn } from 'quasar';
-import type { ChordChart, Song, SongSection } from '@/models/worship';
+import type { ChordChart, SetList, Song, SongSection } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { exportSongsToExcel } from '@/utils/songExcel';
-import { matchesSongQuery } from '@/utils/songSearch';
+import { darkDialog } from '@/utils/darkDialog';
+import { matchesSongQuery, matchesSongKey, matchesSongBpm } from '@/utils/songSearch';
 import SongImportDialog from '@/components/SongImportDialog.vue';
 
 const $q = useQuasar();
 const router = useRouter();
 const store = useWorshipStore();
 
+const searchInputRef = ref<InstanceType<typeof QInput> | null>(null);
+const selectedSongs = ref<Song[]>([]);
 const search = ref('');
 const themeFilter = ref('All');
+const keyFilter = ref('All');
+const bpmFilter = ref('');
 const editorOpen = ref(false);
 const editorTab = ref<'details' | 'sections' | 'charts'>('details');
 const showInlineChords = ref(false);
@@ -744,6 +828,7 @@ const sectionTypes: SongSection['type'][] = [
 const draft = reactive<Song>(emptySong());
 
 const columns: QTableColumn[] = [
+  { name: 'select', label: '', field: 'id', align: 'left' },
   { name: 'title', label: 'Title', field: 'title', align: 'left', sortable: true },
   { name: 'artist', label: 'Artist', field: 'artist', align: 'left', sortable: true },
   { name: 'key', label: 'Key', field: 'originalKey', align: 'left', sortable: true },
@@ -757,12 +842,16 @@ const columns: QTableColumn[] = [
 const filteredSongs = computed(() => {
   const query = search.value || '';
   const targetTheme = themeFilter.value.trim().toLowerCase();
+  const targetKey = keyFilter.value.trim().toLowerCase();
+  const targetBpm = bpmFilter.value.trim();
   return store.songs.filter((song) => {
     const matchesText = matchesSongQuery(song, query);
     const matchesTheme =
       themeFilter.value === 'All' ||
       song.themes.some((item) => item.trim().toLowerCase() === targetTheme);
-    return matchesText && matchesTheme;
+    const matchesKey = keyFilter.value === 'All' || matchesSongKey(song, targetKey);
+    const matchesBpm = bpmFilter.value === '' || matchesSongBpm(song, targetBpm);
+    return matchesText && matchesTheme && matchesKey && matchesBpm;
   });
 });
 
@@ -910,17 +999,114 @@ function exportSongs(): void {
   });
 }
 
+function setListsUsingSong(songId: string): SetList[] {
+  return store.setLists.filter((setList) => setList.songs.some((entry) => entry.songId === songId));
+}
+
+function usageWarningMessage(setLists: SetList[]): string {
+  const titles = setLists.map((setList) => `“${setList.title}”`).join(', ');
+  if (setLists.length === 1) {
+    return ` It is used in the set list ${titles}.`;
+  }
+  return ` It is used in ${setLists.length} set lists: ${titles}.`;
+}
+
 function confirmDelete(song: Song): void {
-  $q.dialog({
-    title: 'Delete Song',
-    message: `Delete "${song.title}" from your library?`,
-    cancel: true,
-    persistent: true,
-  }).onOk(() => {
+  const usingSetLists = setListsUsingSong(song.id);
+  $q.dialog(
+    darkDialog({
+      title: 'Delete Song',
+      message:
+        `Delete "${song.title}" from your library?` +
+        (usingSetLists.length ? usageWarningMessage(usingSetLists) : '') +
+        ' This cannot be undone.',
+      cancel: true,
+      persistent: true,
+    }),
+  ).onOk(() => {
     store.deleteSong(song.id);
     $q.notify({ type: 'positive', message: 'Song deleted' });
   });
 }
+
+function confirmBulkDelete(): void {
+  const count = selectedSongs.value.length;
+  if (!count) return;
+
+  const affectedSetLists = new Map<string, SetList>();
+  for (const song of selectedSongs.value) {
+    for (const setList of setListsUsingSong(song.id)) {
+      affectedSetLists.set(setList.id, setList);
+    }
+  }
+  const affected = [...affectedSetLists.values()];
+  const listMessage = affected.length
+    ? ` ${affected.length} set list${affected.length === 1 ? '' : 's'} reference${affected.length === 1 ? 's' : ''} these songs: ${affected
+        .map((setList) => `“${setList.title}”`)
+        .join(', ')}.`
+    : '';
+
+  $q.dialog(
+    darkDialog({
+      title: `Delete ${count} Song${count === 1 ? '' : 's'}`,
+      message: `Delete ${count} selected song${count === 1 ? '' : 's'} from your library?${listMessage} This cannot be undone.`,
+      cancel: true,
+      persistent: true,
+      ok: { label: 'Delete', color: 'negative', unelevated: true },
+    }),
+  ).onOk(() => {
+    for (const song of selectedSongs.value) {
+      store.deleteSong(song.id);
+    }
+    selectedSongs.value = [];
+    $q.notify({
+      type: 'positive',
+      message: `${count} song${count === 1 ? '' : 's'} deleted`,
+    });
+  });
+}
+
+function exportSelected(): void {
+  if (!selectedSongs.value.length) return;
+  exportSongsToExcel(selectedSongs.value);
+  $q.notify({
+    type: 'positive',
+    message: `Exported ${selectedSongs.value.length} selected ${selectedSongs.value.length === 1 ? 'song' : 'songs'} to Excel`,
+  });
+}
+
+function handleRowClick(evt: Event, row: Song): void {
+  const target = evt.target as HTMLElement | null;
+  if (target?.closest('.q-checkbox, .q-checkbox__inner')) return;
+  openDetail(row);
+}
+
+function toggleSongSelection(song: Song, checked: boolean): void {
+  if (checked) {
+    if (!selectedSongs.value.some((item) => item.id === song.id)) {
+      selectedSongs.value = [...selectedSongs.value, song];
+    }
+  } else {
+    selectedSongs.value = selectedSongs.value.filter((item) => item.id !== song.id);
+  }
+}
+
+function isSongSelected(song: Song): boolean {
+  return selectedSongs.value.some((item) => item.id === song.id);
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null;
+  const isTyping =
+    target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+  if (event.key === '/' && !isTyping) {
+    event.preventDefault();
+    searchInputRef.value?.focus();
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 </script>
 
 <style scoped>
@@ -933,9 +1119,42 @@ function confirmDelete(song: Song): void {
 
 .toolbar {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 2fr repeat(3, minmax(110px, 1fr));
   gap: 12px;
   padding: 12px;
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+}
+
+.bulk-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bulk-count {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #f0d995;
+}
+
+.bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mobile-song-top .q-checkbox {
+  flex: none;
+  margin-top: 1px;
 }
 
 .song-table {

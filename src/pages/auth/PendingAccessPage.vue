@@ -6,29 +6,18 @@
         <div class="ambient-glow ambient-glow--gold" aria-hidden="true" />
 
         <section class="pending-card" aria-labelledby="pending-heading">
-          <div class="status-icon-wrap" :class="isSuspended ? 'is-suspended' : 'is-pending'">
-            <q-icon :name="isSuspended ? 'block' : 'hourglass_top'" size="32px" />
+          <div class="status-icon-wrap" :class="stateClass">
+            <q-icon :name="stateIcon" size="32px" />
           </div>
 
           <div class="eyebrow-pill">
-            <span class="eyebrow-dot" :class="{ suspended: isSuspended }" aria-hidden="true" />
-            <span>{{ isSuspended ? 'ACCESS SUSPENDED' : 'PENDING APPROVAL' }}</span>
+            <span class="eyebrow-dot" :class="stateClass" aria-hidden="true" />
+            <span>{{ stateEyebrow }}</span>
           </div>
 
-          <h1 id="pending-heading">
-            {{ isSuspended ? 'Account Suspended' : 'Waiting for Approval' }}
-          </h1>
+          <h1 id="pending-heading">{{ stateHeading }}</h1>
 
-          <p class="subtitle">
-            <template v-if="isSuspended">
-              Your account access or subscription is currently suspended. Please contact the Super
-              User administrator to restore access.
-            </template>
-            <template v-else>
-              Your Google account is signed in, but a Super User needs to approve your access and
-              subscription plan before you can enter the workspace.
-            </template>
-          </p>
+          <p class="subtitle">{{ stateMessage }}</p>
 
           <div v-if="store.user" class="account-box">
             <div class="account-row">
@@ -38,7 +27,7 @@
             <div class="account-row">
               <span class="account-label">Status</span>
               <q-badge
-                :color="isSuspended ? 'negative' : 'warning'"
+                :color="stateBadgeColor"
                 text-color="dark"
                 class="text-weight-bold text-uppercase"
               >
@@ -79,6 +68,42 @@ const router = useRouter();
 const store = useWorshipStore();
 
 const isSuspended = computed(() => store.user?.status === 'suspended');
+const isExpired = computed(() => Boolean(store.user) && store.subscriptionLapsed);
+
+const stateClass = computed(() => {
+  if (isSuspended.value) return 'is-suspended';
+  if (isExpired.value) return 'is-expired';
+  return 'is-pending';
+});
+const stateIcon = computed(() => {
+  if (isSuspended.value) return 'block';
+  if (isExpired.value) return 'event_busy';
+  return 'hourglass_top';
+});
+const stateEyebrow = computed(() => {
+  if (isSuspended.value) return 'ACCESS SUSPENDED';
+  if (isExpired.value) return 'SUBSCRIPTION EXPIRED';
+  return 'PENDING APPROVAL';
+});
+const stateHeading = computed(() => {
+  if (isSuspended.value) return 'Account Suspended';
+  if (isExpired.value) return 'Subscription Expired';
+  return 'Waiting for Approval';
+});
+const stateMessage = computed(() => {
+  if (isSuspended.value) {
+    return 'Your account access or subscription is currently suspended. Please contact the Super User administrator to restore access.';
+  }
+  if (isExpired.value) {
+    return 'Your subscription has expired, so workspace access is paused. Please contact the Super User administrator to renew your plan.';
+  }
+  return 'Your Google account is signed in, but a Super User needs to approve your access and subscription plan before you can enter the workspace.';
+});
+const stateBadgeColor = computed(() => {
+  if (isSuspended.value) return 'negative';
+  if (isExpired.value) return 'deep-orange';
+  return 'warning';
+});
 
 watch(
   () => store.hasActiveAccess,
@@ -175,6 +200,12 @@ async function handleLogout(): Promise<void> {
   border: 1px solid rgba(244, 67, 54, 0.35);
 }
 
+.status-icon-wrap.is-expired {
+  background: rgba(255, 152, 0, 0.16);
+  color: #ffb74d;
+  border: 1px solid rgba(255, 152, 0, 0.4);
+}
+
 .eyebrow-pill {
   display: inline-flex;
   align-items: center;
@@ -196,8 +227,13 @@ async function handleLogout(): Promise<void> {
   background: #f6c945;
 }
 
-.eyebrow-dot.suspended {
+.eyebrow-dot.suspended,
+.eyebrow-dot.is-suspended {
   background: #ef5350;
+}
+
+.eyebrow-dot.is-expired {
+  background: #ffa726;
 }
 
 h1 {

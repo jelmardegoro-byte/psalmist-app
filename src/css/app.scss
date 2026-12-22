@@ -86,3 +86,22 @@ a:focus-visible {
     font-size: 1.32rem;
   }
 }
+
+@media print {
+  body,
+  .q-page {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .app-header,
+  .mobile-bottom-nav,
+  .q-footer,
+  .floating-controls {
+    display: none !important;
+  }
+
+  .q-page-container {
+    padding-bottom: 0 !important;
+  }
+}

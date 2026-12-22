@@ -42,6 +42,10 @@
                     <q-item-section avatar><q-icon name="content_copy" /></q-item-section>
                     <q-item-section>Duplicate</q-item-section>
                   </q-item>
+                  <q-item clickable v-close-popup @click="openShare(setList)">
+                    <q-item-section avatar><q-icon name="share" /></q-item-section>
+                    <q-item-section>Share</q-item-section>
+                  </q-item>
                   <q-separator dark />
                   <q-item clickable v-close-popup class="text-negative" @click="confirmDelete(setList)">
                     <q-item-section avatar><q-icon name="delete" color="negative" /></q-item-section>
@@ -66,6 +70,7 @@
 
           <div class="card-actions">
             <q-btn outline no-caps color="secondary" label="Open Details" @click="activeSetList = setList" />
+            <q-btn flat no-caps color="secondary" icon="share" label="Share" @click="openShare(setList)" />
             <q-btn flat no-caps color="info" icon="replay" label="Reuse" @click="reuse(setList)" />
           </div>
         </article>
@@ -148,6 +153,8 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <ShareSetListDialog v-model="shareDialogOpen" :set-list="shareTarget" />
   </q-page>
 </template>
 
@@ -156,7 +163,10 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import type { SetList, SetListSong } from '@/models/worship';
+import { unpublishSharedSetList } from '@/services/firestoreRepository';
 import { useWorshipStore } from '@/stores/worship';
+import { darkDialog } from '@/utils/darkDialog';
+import ShareSetListDialog from '@/components/ShareSetListDialog.vue';
 
 const $q = useQuasar();
 const router = useRouter();
@@ -165,6 +175,13 @@ const store = useWorshipStore();
 const dateFilter = ref('');
 const typeFilter = ref('All');
 const activeSetList = ref<SetList | null>(null);
+const shareDialogOpen = ref(false);
+const shareTarget = ref<SetList | null>(null);
+
+function openShare(setList: SetList): void {
+  shareTarget.value = setList;
+  shareDialogOpen.value = true;
+}
 
 const filtered = computed(() =>
   store.setLists.filter(
@@ -200,13 +217,16 @@ function reuse(setList: SetList): void {
 }
 
 function confirmDelete(setList: SetList): void {
-  $q.dialog({
-    title: 'Delete Set List',
-    message: `Delete "${setList.title}" from history?`,
-    cancel: true,
-    persistent: true,
-  }).onOk(() => {
+  $q.dialog(
+    darkDialog({
+      title: 'Delete Set List',
+      message: `Delete "${setList.title}" from history?`,
+      cancel: true,
+      persistent: true,
+    }),
+  ).onOk(() => {
     store.deleteSetList(setList.id);
+    void unpublishSharedSetList(setList.id).catch(() => undefined);
     $q.notify({ type: 'positive', message: 'Set list deleted' });
   });
 }

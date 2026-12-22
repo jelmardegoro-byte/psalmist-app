@@ -11,7 +11,7 @@ import {
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
-import type { SetList, Song, User } from '@/models/worship';
+import type { SetList, SharedSetList, Song, User } from '@/models/worship';
 import type { ProjectorState } from '@/services/projectorSync';
 import { firebaseApp, firebaseAuth, isBootstrapSuperUserEmail } from '@/services/firebaseAuth';
 
@@ -34,6 +34,7 @@ const SONGS_COLLECTION = 'songs';
 const SETLISTS_COLLECTION = 'setLists';
 const USERS_COLLECTION = 'users';
 const PROJECTOR_SESSIONS_COLLECTION = 'projectorSessions';
+const SHARED_SETLISTS_COLLECTION = 'sharedSetLists';
 
 export type UserAccessPatch = Partial<
   Pick<
@@ -244,6 +245,10 @@ export async function publishFirestoreProjectorState(
     : null;
 
   const updatedAt = Number(state.updatedAt) || Date.now();
+  const timerEndsAt =
+    typeof state.timerEndsAt === 'number' && Number.isFinite(state.timerEndsAt)
+      ? state.timerEndsAt
+      : null;
   const payload = {
     slide: sanitizedSlide,
     cleared: Boolean(state.cleared),
@@ -251,6 +256,7 @@ export async function publishFirestoreProjectorState(
     fontSizeScale: Number(state.fontSizeScale) || 1,
     theme: state.theme ?? 'midnight',
     showSongTitle: Boolean(state.showSongTitle),
+    timerEndsAt,
     updatedAt,
   };
 
@@ -291,6 +297,10 @@ export async function publishFirestoreProjectorState(
           fontSizeScale: { doubleValue: payload.fontSizeScale },
           theme: { stringValue: payload.theme },
           showSongTitle: { booleanValue: payload.showSongTitle },
+          timerEndsAt:
+            payload.timerEndsAt !== null
+              ? { integerValue: String(payload.timerEndsAt) }
+              : { nullValue: null },
           updatedAt: { integerValue: String(payload.updatedAt) },
         },
       }),
@@ -327,5 +337,35 @@ export function subscribeToFirestoreProjectorState(
     (error) => {
       onError?.(error);
     },
+  );
+}
+
+export async function publishSharedSetList(shareId: string, snapshot: SharedSetList): Promise<void> {
+  if (!db || !shareId) return;
+  await setDoc(doc(db, SHARED_SETLISTS_COLLECTION, shareId), snapshot);
+}
+
+export async function unpublishSharedSetList(shareId: string): Promise<void> {
+  if (!db || !shareId) return;
+  await deleteDoc(doc(db, SHARED_SETLISTS_COLLECTION, shareId));
+}
+
+export function subscribeToSharedSetList(
+  shareId: string,
+  onData: (setList: SharedSetList | null) => void,
+  onError: (error: Error) => void,
+): () => void {
+  if (!db || !shareId) return () => undefined;
+
+  return onSnapshot(
+    doc(db, SHARED_SETLISTS_COLLECTION, shareId),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null);
+        return;
+      }
+      onData(snapshot.data() as SharedSetList);
+    },
+    (error) => onError(error),
   );
 }

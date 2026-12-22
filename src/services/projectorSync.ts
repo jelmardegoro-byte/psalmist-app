@@ -26,6 +26,7 @@ export interface ProjectorState {
   fontSizeScale: number;
   theme: ProjectorTheme;
   showSongTitle: boolean;
+  timerEndsAt: number | null;
   updatedAt: number;
 }
 
@@ -53,8 +54,8 @@ export function getOrCreateProjectorSessionId(userId?: string): string {
     const created = Math.random().toString(36).slice(2, 10);
     localStorage.setItem(key, created);
     if (userId) {
-      localStorage.removeItem(SESSION_ID_KEY);
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(scopedKey(SESSION_ID_KEY, userId));
+      localStorage.removeItem(scopedKey(STORAGE_KEY, userId));
     }
     return created;
   } catch {
@@ -69,8 +70,23 @@ export const DEFAULT_PROJECTOR_STATE: ProjectorState = {
   fontSizeScale: 1,
   theme: 'midnight',
   showSongTitle: true,
+  timerEndsAt: null,
   updatedAt: 0,
 };
+
+/**
+ * Formats a remaining-time duration (ms) as M:SS or H:MM:SS for projector displays.
+ */
+export function formatTimerRemaining(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
 
 function chunkSectionLines(
   song: Song,

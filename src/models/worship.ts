@@ -77,3 +77,32 @@ export interface SetList {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface SharedSetListLine {
+  chords: string;
+  lyrics: string;
+}
+
+export interface SharedSetListSection {
+  label: string;
+  lines: SharedSetListLine[];
+}
+
+export interface SharedSetListSong {
+  songId: string;
+  title: string;
+  artist: string;
+  selectedKey: string;
+  capo: number;
+  bpm: number;
+  sections: SharedSetListSection[];
+}
+
+/** Denormalized, publicly-readable snapshot of a set list (stored in sharedSetLists/{setListId}). */
+export interface SharedSetList {
+  title: string;
+  serviceDate: string;
+  serviceType: string;
+  songs: SharedSetListSong[];
+  sharedAt: number;
+}

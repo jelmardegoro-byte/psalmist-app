@@ -1,8 +1,8 @@
 <template>
-  <Transition name="loader-fade">
+  <Transition name="page-fade">
     <WorshipLoader v-if="showLoader" />
   </Transition>
-  <router-view />
+  <router-view :key="$route.path" />
 </template>
 
 <script setup lang="ts">
@@ -36,7 +36,7 @@ router.onError(() => {
 });
 
 const showLoader = computed(
-  () => route.path !== '/projector' && (initialSplash.value || !store.authReady || isRouting.value),
+  () => !route.meta.public && (initialSplash.value || !store.authReady || isRouting.value),
 );
 </script>
 
@@ -48,6 +48,16 @@ const showLoader = computed(
 
 .loader-fade-enter-from,
 .loader-fade-leave-to {
+  opacity: 0;
+}
+
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+
+.page-fade-enter-from,
+.page-fade-leave-to {
   opacity: 0;
 }
 </style>

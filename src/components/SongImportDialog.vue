@@ -68,6 +68,16 @@
               </span>
             </div>
 
+            <div v-if="importableCount > 0" class="import-summary">
+              <q-chip color="positive" label="`${importableCount} ready`" />
+              <q-chip
+                v-if="duplicateCount"
+                color="warning"
+              >
+                {duplicateCount} duplicate{s duplicateCount !== 1 ? 's' : ''}
+              </q-chip>
+            </div>
+
             <q-select
               v-if="duplicateCount"
               v-model="duplicateMode"
@@ -317,6 +327,11 @@ function resetState(): void {
   background: rgba(7, 29, 48, 0.55);
   border: 1px solid #214561;
   border-radius: 10px;
+  transition: box-shadow 0.15s ease;
+}
+
+.preview-table:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .guide-box {
@@ -324,6 +339,28 @@ function resetState(): void {
   border: 1px dashed #214561;
   border-radius: 10px;
   padding: 14px;
+  transition: background 0.15s ease;
+}
+
+.guide-box:hover {
+  background: rgba(7, 29, 48, 0.65);
+}
+
+.import-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.import-summary q-chip {
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.import-summary q-chip:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
 }
 
 @media (max-width: 640px) {

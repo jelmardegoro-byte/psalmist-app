@@ -23,6 +23,11 @@
         </div>
       </section>
 
+      <div v-if="expiryWarning" class="expiry-banner" role="status">
+        <q-icon name="event_busy" size="20px" />
+        <span>{{ expiryWarning }}</span>
+      </div>
+
       <section v-if="latestSetList" class="latest-card">
         <div class="latest-info">
           <span class="latest-kicker">LATEST SET LIST</span>
@@ -50,6 +55,40 @@
             unelevated
             @click="router.push({ path: '/setlists', query: { setListId: latestSetList.id } })"
           />
+        </div>
+      </section>
+
+      <section v-if="recentSongs.length" class="recent-card dark-panel">
+        <div class="recent-heading">
+          <span class="recent-kicker">RECENTLY USED SONGS</span>
+          <q-btn
+            flat
+            dense
+            no-caps
+            size="sm"
+            color="secondary"
+            label="Song Library"
+            icon-right="arrow_forward"
+            @click="router.push('/songs')"
+          />
+        </div>
+        <div class="recent-list">
+          <button
+            v-for="song in recentSongs"
+            :key="song.songId"
+            type="button"
+            class="recent-song"
+            :title="song.artist || song.title"
+            @click="
+              router.push({
+                path: '/chord-sheet',
+                query: { songId: song.songId, key: song.key, capo: String(song.capo) },
+              })
+            "
+          >
+            <span class="recent-song-title">{{ song.title }}</span>
+            <span class="recent-song-meta">Key {{ song.key }}</span>
+          </button>
         </div>
       </section>
 
@@ -88,6 +127,42 @@ const store = useWorshipStore();
 
 const displayName = computed(() => store.user?.name || 'Worship Team');
 const latestSetList = computed(() => store.setLists[0] ?? null);
+
+const expiryWarning = computed(() => {
+  const days = store.subscriptionDaysLeft;
+  if (days === null || days > 14) return '';
+  if (days <= 0) {
+    return 'Your subscription expires today. Contact your Super User administrator to renew.';
+  }
+  return `Your subscription expires in ${days} ${days === 1 ? 'day' : 'days'}. Contact your Super User administrator to renew.`;
+});
+
+const recentSongs = computed(() => {
+  const songsById = new Map(store.songs.map((song) => [song.id, song]));
+  const orderedSetLists = store.setLists
+    .slice()
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const seen = new Set<string>();
+  const result = [];
+  for (const setList of orderedSetLists) {
+    const orderedEntries = setList.songs.slice().sort((a, b) => a.order - b.order);
+    for (const entry of orderedEntries) {
+      if (seen.has(entry.songId)) continue;
+      const song = songsById.get(entry.songId);
+      if (!song) continue;
+      seen.add(entry.songId);
+      result.push({
+        songId: song.id,
+        title: song.title,
+        artist: song.artist,
+        key: entry.selectedKey || song.originalKey,
+        capo: entry.capo,
+      });
+      if (result.length >= 6) return result;
+    }
+  }
+  return result;
+});
 
 const menu = computed(() => [
   {
@@ -253,6 +328,92 @@ const menu = computed(() => [
   font-size: 0.83rem;
   color: #9fb4c3;
   margin-top: 2px;
+}
+
+.expiry-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: rgba(255, 152, 0, 0.12);
+  border: 1px solid rgba(255, 183, 77, 0.38);
+  color: #ffd28a;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.recent-card {
+  padding: 14px 18px 16px;
+  margin-bottom: 16px;
+}
+
+.recent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.recent-kicker {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #dfc37d;
+}
+
+.recent-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recent-song {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid #214561;
+  color: #f4f8fb;
+  cursor: pointer;
+  font: inherit;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  max-width: 100%;
+}
+
+.recent-song:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: #45a9d7;
+}
+
+.recent-song:active {
+  transform: scale(0.98);
+}
+
+.recent-song:focus-visible {
+  outline: 2px solid rgba(195, 163, 91, 0.6);
+  outline-offset: 2px;
+}
+
+.recent-song-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.recent-song-meta {
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #72c8f0;
 }
 
 .menu-grid {

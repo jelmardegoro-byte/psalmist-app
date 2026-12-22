@@ -379,6 +379,42 @@
                 label="Title"
                 @update:model-value="syncState"
               />
+
+              <q-btn-dropdown
+                unelevated
+                dense
+                no-caps
+                :color="timerActive ? 'amber-7' : 'grey-9'"
+                text-color="white"
+                icon="timer"
+                :label="timerButtonLabel"
+                class="timer-dropdown"
+                content-style="background: #0d2c46; border: 1px solid #214561; border-radius: 8px;"
+              >
+                <q-list dense dark style="min-width: 180px">
+                  <q-item
+                    v-for="minutes in timerPresets"
+                    :key="minutes"
+                    clickable
+                    v-close-popup
+                    @click="startTimer(minutes)"
+                  >
+                    <q-item-section avatar style="min-width: 30px">
+                      <q-icon name="hourglass_empty" size="18px" />
+                    </q-item-section>
+                    <q-item-section>
+                      {{ minutes }} minute{{ minutes === 1 ? '' : 's' }}
+                    </q-item-section>
+                  </q-item>
+                  <q-separator dark />
+                  <q-item clickable v-close-popup :disable="!timerActive" @click="clearTimer">
+                    <q-item-section avatar style="min-width: 30px">
+                      <q-icon name="timer_off" size="18px" />
+                    </q-item-section>
+                    <q-item-section>Clear timer</q-item-section>
+                  </q-item>
+                </q-list>
+              </q-btn-dropdown>
             </div>
           </div>
 
@@ -406,6 +442,9 @@
               </div>
             </template>
             <div v-else class="preview-standby">Screen Blackout Active</div>
+            <div v-if="timerActive && !projectorState.blackout" class="preview-timer">
+              {{ timerLabel }}
+            </div>
           </div>
 
           <div class="slide-nav-bar">
@@ -543,11 +582,13 @@ import {
   buildCustomScriptureSlides,
   buildScriptureSlides,
   lookupKjvReference,
+  preloadKjvBible,
 } from '@/services/bibleProjection';
 import { isFirebaseConfigured } from '@/services/firebaseAuth';
 import { publishFirestoreProjectorState } from '@/services/firestoreRepository';
 import {
   buildSongSlides,
+  formatTimerRemaining,
   getOrCreateProjectorSessionId,
   loadProjectorState,
   publishProjectorState,
@@ -584,8 +625,11 @@ const sessionId = getOrCreateProjectorSessionId(store.user?.id);
 const projectorState = ref<ProjectorState>(loadProjectorState(sessionId));
 const shareQrDialogOpen = ref(false);
 const shareSyncError = ref('');
+const timerPresets = [1, 3, 5, 10, 15];
+const nowTick = ref(Date.now());
 let hasNotifiedCloudSyncError = false;
 let shareHeartbeat: ReturnType<typeof setInterval> | null = null;
+let timerTick: ReturnType<typeof setInterval> | null = null;
 
 const shareUrl = computed(() => {
   const resolved = router.resolve({
@@ -694,6 +738,15 @@ const canGoPrev = computed(() => liveSlideIndex.value > 0);
 const canGoNext = computed(
   () => slides.value.length > 0 && liveSlideIndex.value < slides.value.length - 1,
 );
+
+const timerRemainingMs = computed(() => {
+  const endsAt = projectorState.value.timerEndsAt;
+  if (typeof endsAt !== 'number' || !Number.isFinite(endsAt)) return 0;
+  return Math.max(0, endsAt - nowTick.value);
+});
+const timerActive = computed(() => timerRemainingMs.value > 0);
+const timerLabel = computed(() => formatTimerRemaining(timerRemainingMs.value));
+const timerButtonLabel = computed(() => (timerActive.value ? timerLabel.value : 'Timer'));
 
 function syncState(): void {
   const payload: ProjectorState = {
@@ -894,6 +947,28 @@ function toggleBlackout(): void {
   syncState();
 }
 
+function startTimer(minutes: number): void {
+  nowTick.value = Date.now();
+  projectorState.value = {
+    ...projectorState.value,
+    timerEndsAt: nowTick.value + minutes * 60_000,
+  };
+  syncState();
+  Notify.create({
+    type: 'info',
+    message: `Projector timer started · ${minutes} min`,
+    timeout: 1800,
+  });
+}
+
+function clearTimer(): void {
+  projectorState.value = {
+    ...projectorState.value,
+    timerEndsAt: null,
+  };
+  syncState();
+}
+
 function adjustFontScale(delta: number): void {
   const next = Math.min(
     2.2,
@@ -948,6 +1023,8 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 onMounted(() => {
+  preloadKjvBible();
+
   const songIdParam = typeof route.query.songId === 'string' ? route.query.songId : '';
   const setListIdParam = typeof route.query.setListId === 'string' ? route.query.setListId : '';
 
@@ -964,11 +1041,15 @@ onMounted(() => {
 
   syncState();
   shareHeartbeat = setInterval(syncState, 20_000);
+  timerTick = setInterval(() => {
+    nowTick.value = Date.now();
+  }, 500);
   window.addEventListener('keydown', handleKeydown);
 });
 
 onBeforeUnmount(() => {
   if (shareHeartbeat) clearInterval(shareHeartbeat);
+  if (timerTick) clearInterval(timerTick);
   window.removeEventListener('keydown', handleKeydown);
 });
 </script>
@@ -1172,6 +1253,7 @@ onBeforeUnmount(() => {
 }
 
 .live-preview-box {
+  position: relative;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -1186,6 +1268,28 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.12);
   margin-bottom: 14px;
   overflow: hidden;
+}
+
+.preview-timer {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+}
+
+.live-preview-box.theme--clean-light .preview-timer {
+  background: rgba(11, 29, 51, 0.08);
+  border-color: rgba(11, 29, 51, 0.18);
+  color: #0b1d33;
 }
 
 .live-preview-box.theme--midnight {
