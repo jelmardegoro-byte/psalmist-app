@@ -15,6 +15,8 @@ export interface ParsedSongRow {
   errors: string[];
   warnings: string[];
   duplicateOfId?: string;
+  duplicateChanged?: boolean;
+  duplicateNote?: string;
   song: Song | null;
 }
 
@@ -247,6 +249,68 @@ function findDuplicate(title: string, artist: string, existingSongs: Song[]): So
     if (!normArtist || !song.artist.trim()) return true;
     return song.artist.trim().toLowerCase() === normArtist;
   });
+}
+
+const DIFF_EMPTY = '—';
+
+function flattenSectionLines(song: Song): { lyrics: string[]; chords: string[] } {
+  const lyrics: string[] = [];
+  const chords: string[] = [];
+  const sections = (song.sections ?? []).slice().sort((a, b) => a.order - b.order);
+  for (const section of sections) {
+    for (const line of section.content ?? []) {
+      lyrics.push((line.lyrics ?? '').trim());
+      chords.push((line.chords ?? '').trim());
+    }
+  }
+  return { lyrics, chords };
+}
+
+function stringArraysEqual(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/**
+ * Lists human-readable content differences between the existing library song
+ * and an incoming duplicate row (empty array = identical content).
+ */
+export function describeSongDifferences(existing: Song, incoming: Song): string[] {
+  const diffs: string[] = [];
+  const label = (value: string | undefined) => value || DIFF_EMPTY;
+
+  if (existing.originalKey !== incoming.originalKey) {
+    diffs.push(`key ${label(existing.originalKey)}→${label(incoming.originalKey)}`);
+  }
+  if ((existing.capo ?? 0) !== (incoming.capo ?? 0)) {
+    diffs.push(`capo ${existing.capo ?? 0}→${incoming.capo ?? 0}`);
+  }
+  if ((existing.bpm ?? 0) !== (incoming.bpm ?? 0)) {
+    diffs.push(`BPM ${existing.bpm ?? 0}→${incoming.bpm ?? 0}`);
+  }
+  if (existing.timeSignature !== incoming.timeSignature) {
+    diffs.push(`time ${label(existing.timeSignature)}→${label(incoming.timeSignature)}`);
+  }
+
+  const existingLines = flattenSectionLines(existing);
+  const incomingLines = flattenSectionLines(incoming);
+  const lyricsSame = stringArraysEqual(existingLines.lyrics, incomingLines.lyrics);
+  const chordsSame = stringArraysEqual(existingLines.chords, incomingLines.chords);
+  if (!lyricsSame && !chordsSame) diffs.push('lyrics & chords changed');
+  else if (!lyricsSame) diffs.push('lyrics changed');
+  else if (!chordsSame) diffs.push('chords changed');
+
+  const chartSignature = (song: Song) =>
+    JSON.stringify(
+      (song.chordCharts ?? [])
+        .slice()
+        .sort((a, b) => a.chartOrder - b.chartOrder)
+        .map((chart) => [chart.section, chart.chartKey, chart.chordsResolved, chart.chordsSheetNotation]),
+    );
+  if (chartSignature(existing) !== chartSignature(incoming)) {
+    diffs.push('chord charts changed');
+  }
+
+  return diffs;
 }
 
 function findSheetName(workbook: XLSX.WorkBook, target: string): string | undefined {
@@ -513,6 +577,7 @@ export async function parseSongsFromExcel(
       createdAt: now,
       updatedAt: now,
     };
+    const duplicateDifferences = duplicate ? describeSongDifferences(duplicate, song) : [];
     seenInFile.push(song);
 
     rows.push({
@@ -526,7 +591,16 @@ export async function parseSongsFromExcel(
       status: duplicate ? 'duplicate' : 'ready',
       errors,
       warnings,
-      ...(duplicate ? { duplicateOfId: duplicate.id } : {}),
+      ...(duplicate
+        ? {
+            duplicateOfId: duplicate.id,
+            duplicateChanged: duplicateDifferences.length > 0,
+            duplicateNote:
+              duplicateDifferences.length > 0
+                ? `Different content: ${duplicateDifferences.join(', ')}`
+                : 'Same content as the existing song',
+          }
+        : {}),
       song,
     });
   });

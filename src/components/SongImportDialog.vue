@@ -122,9 +122,10 @@
                 </span>
                 <span
                   v-else-if="props.row.status === 'duplicate'"
-                  class="text-grey-4 text-caption"
+                  class="text-caption"
+                  :class="props.row.duplicateChanged ? 'text-warning' : 'text-grey-4'"
                 >
-                  Matches existing song in library
+                  {{ props.row.duplicateNote || 'Matches existing song in library' }}
                 </span>
                 <span v-else class="text-grey-5 text-caption">OK</span>
               </q-td>

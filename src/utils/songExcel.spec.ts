@@ -12,6 +12,30 @@ function workbookToFile(sheets: { name: string; rows: Record<string, unknown>[] 
   return { arrayBuffer: () => Promise.resolve(buffer) } as unknown as File;
 }
 
+function makeSong(id: string, title: string, overrides: Partial<Song> = {}): Song {
+  return {
+    id,
+    title,
+    artist: 'Artist',
+    originalKey: 'G',
+    capo: 0,
+    bpm: 76,
+    timeSignature: '4/4',
+    themes: [],
+    sections: [
+      {
+        id: `${id}-sec-1`,
+        type: 'Verse',
+        order: 1,
+        content: [{ lyrics: 'Some lyric', chords: 'G' }],
+      },
+    ],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
 describe('parseSongsFromExcel', () => {
   it('parses a single-sheet workbook with sections, chords, and themes', async () => {
     const file = workbookToFile([
@@ -95,7 +119,7 @@ describe('parseSongsFromExcel', () => {
 
   it('flags duplicates against the existing library case-insensitively', async () => {
     const existing = [
-      { id: 'song-existing', title: 'goodness of god', artist: 'bethel music' } as Song,
+      makeSong('song-existing', 'goodness of god', { artist: 'bethel music' }),
     ];
     const file = workbookToFile([
       {
@@ -107,6 +131,70 @@ describe('parseSongsFromExcel', () => {
     const result = await parseSongsFromExcel(file, existing);
     expect(result.rows[0]?.status).toBe('duplicate');
     expect(result.rows[0]?.duplicateOfId).toBe('song-existing');
+  });
+
+  it('notes when a duplicate has identical content', async () => {
+    const existing = [
+      makeSong('song-existing', 'Goodness of God', {
+        artist: 'Bethel Music',
+        originalKey: 'G',
+        bpm: 76,
+      }),
+    ];
+    const file = workbookToFile([
+      {
+        name: 'Songs',
+        rows: [
+          {
+            Title: 'Goodness of God',
+            Artist: 'Bethel Music',
+            'Original Key': 'G',
+            BPM: 76,
+            'Time Signature': '4/4',
+            Sections: '[Verse]\nG\nSome lyric',
+          },
+        ],
+      },
+    ]);
+
+    const result = await parseSongsFromExcel(file, existing);
+    const row = result.rows[0];
+    expect(row?.status).toBe('duplicate');
+    expect(row?.duplicateChanged).toBe(false);
+    expect(row?.duplicateNote).toBe('Same content as the existing song');
+  });
+
+  it('describes content differences for changed duplicates', async () => {
+    const existing = [
+      makeSong('song-existing', 'Goodness of God', {
+        artist: 'Bethel Music',
+        originalKey: 'G',
+        bpm: 76,
+      }),
+    ];
+    const file = workbookToFile([
+      {
+        name: 'Songs',
+        rows: [
+          {
+            Title: 'Goodness of God',
+            Artist: 'Bethel Music',
+            'Original Key': 'D',
+            BPM: 82,
+            'Time Signature': '4/4',
+            Sections: '[Verse]\nD\nSome lyric',
+          },
+        ],
+      },
+    ]);
+
+    const result = await parseSongsFromExcel(file, existing);
+    const row = result.rows[0];
+    expect(row?.status).toBe('duplicate');
+    expect(row?.duplicateChanged).toBe(true);
+    expect(row?.duplicateNote).toContain('key G→D');
+    expect(row?.duplicateNote).toContain('BPM 76→82');
+    expect(row?.duplicateNote).toContain('chords changed');
   });
 
   it('links lyric_sections and chord_charts tabs by song_id', async () => {
