@@ -1,4 +1,5 @@
 import type { SetList, SharedSetList, Song } from '@/models/worship';
+import { resolveLyricSections } from '@/utils/songLyrics';
 
 /**
  * Builds a denormalized, publicly-viewable snapshot of a set list:
@@ -24,7 +25,7 @@ export function buildSharedSetListSnapshot(setList: SetList, songs: Song[]): Sha
         selectedKey: entry.selectedKey || song?.originalKey || '',
         capo: entry.capo ?? 0,
         bpm: song?.bpm ?? 0,
-        sections: (song?.sections ?? [])
+        sections: (song ? resolveLyricSections(song) : [])
           .slice()
           .sort((a, b) => a.order - b.order)
           .map((section) => ({

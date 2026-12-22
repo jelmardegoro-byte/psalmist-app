@@ -69,4 +69,29 @@ describe('buildSharedSetListSnapshot', () => {
     expect(snapshot.songs[0]?.sections).toEqual([]);
     expect(snapshot.songs[0]?.selectedKey).toBe('D');
   });
+
+  it('falls back to raw lyrics when a song has only placeholder sections', () => {
+    const songs = [
+      makeSong('s9', 'Raw Only', {
+        sections: [
+          { id: 's9-sec-1', type: 'Verse', order: 1, content: [{ lyrics: '  ', chords: '' }] },
+        ],
+        lyricsRaw: '[Verse]\nAmazing grace\nhow sweet the sound',
+      }),
+    ];
+    const setList: SetList = {
+      id: 'sl-9',
+      title: 'Raw Lyrics Test',
+      serviceDate: '2026-12-27',
+      serviceType: 'Sunday Worship',
+      songs: [{ songId: 's9', order: 1, selectedKey: 'G', capo: 0 }],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    const snapshot = buildSharedSetListSnapshot(setList, songs);
+    expect(snapshot.songs[0]?.sections[0]).toMatchObject({ label: 'Verse' });
+    expect(snapshot.songs[0]?.sections[0]?.lines[0]?.lyrics).toBe('Amazing grace');
+    expect(snapshot.songs[0]?.sections[0]?.lines[1]?.lyrics).toBe('how sweet the sound');
+  });
 });

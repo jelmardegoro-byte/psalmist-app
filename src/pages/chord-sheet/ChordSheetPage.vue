@@ -363,6 +363,7 @@ import { useRoute, useRouter } from 'vue-router';
 import type { ChordChart, SongSection } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { buildChordChartRows, semitoneDifference, shiftKey, transposeChord } from '@/utils/chords';
+import { resolveLyricSections } from '@/utils/songLyrics';
 
 const route = useRoute();
 const router = useRouter();
@@ -441,7 +442,11 @@ function filterSongOptions(val: string, update: (fn: () => void) => void): void 
 }
 
 const sortedSections = computed(() =>
-  song.value ? song.value.sections.slice().sort((a, b) => a.order - b.order) : [],
+  song.value
+    ? resolveLyricSections(song.value)
+        .slice()
+        .sort((a, b) => a.order - b.order)
+    : [],
 );
 
 const sortedChordCharts = computed(() =>

@@ -732,9 +732,9 @@
             </div>
           </div>
 
-          <div v-if="detailSong.sections.length" class="section-editor">
-            <b>Lyric Sections ({{ detailSong.sections.length }})</b>
-            <div v-for="section in detailSong.sections" :key="section.id" class="section-box">
+          <div v-if="detailSections.length" class="section-editor">
+            <b>Lyric Sections ({{ detailSections.length }})</b>
+            <div v-for="section in detailSections" :key="section.id" class="section-box">
               <div class="text-subtitle2 text-secondary q-mb-xs">
                 {{ section.sectionLabel || section.type }}
               </div>
@@ -790,6 +790,7 @@ import { useWorshipStore } from '@/stores/worship';
 import { exportSongsToExcel } from '@/utils/songExcel';
 import { darkDialog } from '@/utils/darkDialog';
 import { matchesSongQuery, matchesSongKey, matchesSongBpm } from '@/utils/songSearch';
+import { resolveLyricSections } from '@/utils/songLyrics';
 import SongImportDialog from '@/components/SongImportDialog.vue';
 
 const $q = useQuasar();
@@ -807,6 +808,7 @@ const editorTab = ref<'details' | 'sections' | 'charts'>('details');
 const showInlineChords = ref(false);
 const detailOpen = ref(false);
 const detailSong = ref<Song | null>(null);
+const detailSections = computed(() => (detailSong.value ? resolveLyricSections(detailSong.value) : []));
 const importOpen = ref(false);
 const editingId = ref('');
 
