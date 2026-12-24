@@ -126,7 +126,7 @@ export function subscribeToFirestoreUsers(
     collection(db, USERS_COLLECTION),
     (snapshot) => {
       const users = snapshot.docs.map((item) =>
-        normalizeFirestoreUser(item.id, item.data() as Partial<User>),
+        normalizeFirestoreUser(item.id, item.data()),
       );
       users.sort((a, b) => {
         if (a.status === 'pending' && b.status !== 'pending') return -1;

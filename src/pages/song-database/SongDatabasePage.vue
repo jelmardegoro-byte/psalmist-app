@@ -145,6 +145,20 @@
               </div>
             </q-td>
           </template>
+          <template #body-cell-content="props">
+            <q-td :props="props">
+              <div class="theme-chips">
+                <q-badge
+                  :color="songHasLyrics(props.row) ? 'positive' : 'grey-7'"
+                  :label="songHasLyrics(props.row) ? 'Lyrics' : 'No lyrics'"
+                />
+                <q-badge
+                  :color="songHasChords(props.row) ? 'positive' : 'grey-7'"
+                  :label="songHasChords(props.row) ? 'Chords' : 'No chords'"
+                />
+              </div>
+            </q-td>
+          </template>
           <template #body-cell-actions="props">
             <q-td :props="props" @click.stop>
               <div class="row-actions">
@@ -220,6 +234,16 @@
             </div>
 
             <div class="mobile-song-bottom" @click.stop>
+              <div class="theme-chips content-status-chips">
+                <q-badge
+                  :color="songHasLyrics(song) ? 'positive' : 'grey-7'"
+                  :label="songHasLyrics(song) ? 'Lyrics' : 'No lyrics'"
+                />
+                <q-badge
+                  :color="songHasChords(song) ? 'positive' : 'grey-7'"
+                  :label="songHasChords(song) ? 'Chords' : 'No chords'"
+                />
+              </div>
               <div class="theme-chips">
                 <q-badge
                   v-for="theme in song.themes.slice(0, 3)"
@@ -835,6 +859,7 @@ const columns: QTableColumn[] = [
   { name: 'artist', label: 'Artist', field: 'artist', align: 'left', sortable: true },
   { name: 'key', label: 'Key', field: 'originalKey', align: 'left', sortable: true },
   { name: 'bpm', label: 'BPM', field: 'bpm', align: 'left', sortable: true },
+  { name: 'content', label: 'Content', field: 'id', align: 'left' },
   { name: 'time', label: 'Time', field: 'timeSignature', align: 'left' },
   { name: 'vocalRole', label: 'Vocal', field: (row: Song) => row.vocalRole || '—', align: 'left' },
   { name: 'themes', label: 'Themes', field: 'themes', align: 'left' },
@@ -878,6 +903,22 @@ function emptySong(): Song {
     createdAt: now,
     updatedAt: now,
   };
+}
+
+function songHasLyrics(song: Song): boolean {
+  return Boolean(
+    song.lyricsRaw?.trim() ||
+      song.sections.some((section) => section.content.some((line) => line.lyrics.trim())),
+  );
+}
+
+function songHasChords(song: Song): boolean {
+  return Boolean(
+    song.sections.some((section) => section.content.some((line) => line.chords.trim())) ||
+      song.chordCharts?.some(
+        (chart) => chart.chordsResolved.trim() || chart.chordsSheetNotation.trim(),
+      ),
+  );
 }
 
 function newSection(order: number): SongSection {
@@ -1228,6 +1269,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.content-status-chips {
+  flex-basis: 100%;
 }
 
 .row-actions {
