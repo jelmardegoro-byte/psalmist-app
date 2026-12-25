@@ -64,6 +64,9 @@
               <span><b class="song-order">{{ index + 1 }}.</b> {{ songName(entry.songId) }}</span>
               <span class="entry-meta">
                 {{ entry.selectedKey }}<template v-if="entry.capo > 0"> · Capo {{ entry.capo }}</template>
+                <template v-if="(songUsageMap.get(entry.songId)?.count ?? 0) > 1">
+                  · {{ songUsageMap.get(entry.songId)!.count }}×
+                </template>
               </span>
             </li>
           </ol>
@@ -166,6 +169,7 @@ import type { SetList, SetListSong } from '@/models/worship';
 import { unpublishSharedSetList } from '@/services/firestoreRepository';
 import { useWorshipStore } from '@/stores/worship';
 import { darkDialog } from '@/utils/darkDialog';
+import { buildSongUsageMap } from '@/utils/songUsage';
 import ShareSetListDialog from '@/components/ShareSetListDialog.vue';
 
 const $q = useQuasar();
@@ -177,6 +181,7 @@ const typeFilter = ref('All');
 const activeSetList = ref<SetList | null>(null);
 const shareDialogOpen = ref(false);
 const shareTarget = ref<SetList | null>(null);
+const songUsageMap = computed(() => buildSongUsageMap(store.setLists));
 
 function openShare(setList: SetList): void {
   shareTarget.value = setList;

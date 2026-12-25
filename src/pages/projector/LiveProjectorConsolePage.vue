@@ -70,6 +70,7 @@
               :options="[
                 { label: 'Songs', value: 'songs', icon: 'library_music' },
                 { label: 'Scripture', value: 'scripture', icon: 'menu_book' },
+                { label: 'Slides', value: 'custom', icon: 'campaign' },
               ]"
             />
             <span v-if="sourceMode === 'songs'" class="shortcut-hint">Press / to search</span>
@@ -203,7 +204,7 @@
           </div>
           </template>
 
-          <template v-else>
+          <template v-else-if="sourceMode === 'scripture'">
             <div class="sub-label">
               <span>OFFLINE KJV LOOKUP</span>
             </div>
@@ -286,6 +287,61 @@
                   icon="play_arrow"
                   label="Go Live"
                   @click="loadCustomScripture(true)"
+                />
+              </div>
+            </div>
+          </template>
+
+          <template v-else>
+            <div class="sub-label">
+              <span>ANNOUNCEMENT / CUSTOM SLIDES</span>
+            </div>
+            <div class="scripture-custom-form">
+              <div class="scripture-meta-row">
+                <q-input
+                  v-model="announcementTitle"
+                  outlined
+                  dense
+                  dark
+                  label="Slide Title"
+                  placeholder="e.g. Welcome to MFC!"
+                />
+                <q-input
+                  v-model="announcementSubtitle"
+                  outlined
+                  dense
+                  dark
+                  label="Label"
+                  placeholder="Announcement"
+                />
+              </div>
+              <q-input
+                v-model="announcementBody"
+                outlined
+                dense
+                dark
+                type="textarea"
+                :rows="6"
+                label="Slide content"
+                placeholder="Type your announcement, giving info, or sermon points.&#10;&#10;Leave a blank line to start a new slide."
+              />
+              <div class="row justify-end q-gutter-xs">
+                <q-btn
+                  outline
+                  no-caps
+                  dense
+                  color="grey-3"
+                  label="Preview Slides"
+                  @click="loadAnnouncementSlides(false)"
+                />
+                <q-btn
+                  unelevated
+                  no-caps
+                  dense
+                  color="primary"
+                  icon="play_arrow"
+                  label="Go Live"
+                  @click="loadAnnouncementSlides(true)"
                 />
               </div>
             </div>
@@ -455,12 +511,14 @@
                   · {{ slides.length }} {{ slides.length === 1 ? 'slide' : 'slides' }}</span
                 >
               </template>
-              <template v-else>
+              <template v-else-if="sourceMode === 'scripture'">
                 <span class="text-grey-4">
                   {{
                     sourceMode === 'scripture'
                       ? 'No scripture passage loaded'
-                      : 'Select a song to project'
+                      : sourceMode === 'custom'
+                        ? 'No custom slides loaded'
+                        : 'Select a song to project'
                   }}
                 </span>
               </template>
@@ -512,6 +570,9 @@
           </div>
           <div v-else-if="sourceMode === 'scripture'" class="empty-hint q-mt-md">
             Look up a KJV reference or paste any translation to generate scripture slides.
+          </div>
+          <div v-else-if="sourceMode === 'custom'" class="empty-hint q-mt-md">
+            Enter a title and announcement text on the left, then click Preview Slides or Go Live.
           </div>
         </section>
       </div>
@@ -603,7 +664,7 @@ const router = useRouter();
 const store = useWorshipStore();
 
 const searchInputRef = ref<InstanceType<typeof QInput> | null>(null);
-const sourceMode = ref<'songs' | 'scripture'>('songs');
+const sourceMode = ref<'songs' | 'scripture' | 'custom'>('songs');
 const searchQuery = ref('');
 const selectedSetListId = ref<string | null>(null);
 const queueSongIds = ref<string[]>([]);
@@ -621,6 +682,10 @@ const scriptureEntry = ref<{
 const customRef = ref('');
 const customTranslation = ref('NIV');
 const customVerseText = ref('');
+const announcementTitle = ref('');
+const announcementSubtitle = ref('Announcement');
+const announcementBody = ref('');
+const announcementDeck = ref<ProjectorSlide[]>([]);
 const sessionId = getOrCreateProjectorSessionId(store.user?.id);
 const projectorState = ref<ProjectorState>(loadProjectorState(sessionId));
 const shareQrDialogOpen = ref(false);
@@ -715,6 +780,9 @@ const slides = computed(() => {
       maxLinesPerSlide.value,
     );
   }
+  if (sourceMode.value === 'custom') {
+    return announcementDeck.value;
+  }
   return selectedSong.value ? buildSongSlides(selectedSong.value, maxLinesPerSlide.value) : [];
 });
 
@@ -723,6 +791,9 @@ const activeDeckTitle = computed(() => {
     return scriptureEntry.value
       ? `${scriptureEntry.value.reference} (${scriptureEntry.value.translation})`
       : '';
+  }
+  if (sourceMode.value === 'custom') {
+    return announcementDeck.value[0]?.songTitle ?? '';
   }
   return selectedSong.value?.title ?? '';
 });
@@ -867,6 +938,40 @@ function loadCustomScripture(goLiveImmediately: boolean): void {
       .filter(Boolean)
       .map((line) => ({ text: line })),
   };
+  if (goLiveImmediately && nextSlides[0]) {
+    projectSlide(nextSlides[0]);
+  }
+}
+
+function loadAnnouncementSlides(goLiveImmediately: boolean): void {
+  const body = announcementBody.value.trim();
+  if (!body) {
+    Notify.create({ type: 'warning', message: 'Enter slide content first.' });
+    return;
+  }
+  const title = announcementTitle.value.trim() || 'Announcement';
+  const labelBase = announcementSubtitle.value.trim() || 'Announcement';
+  const blocks = body
+    .split(/\r?\n\s*\r?\n/)
+    .map((block) =>
+      block
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    )
+    .filter((lines) => lines.length > 0);
+
+  const deckId = `custom-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'slide'}`;
+  const nextSlides: ProjectorSlide[] = blocks.map((lines, index) => ({
+    songId: deckId,
+    songTitle: title,
+    artist: labelBase,
+    sectionId: `${deckId}__${index + 1}`,
+    sectionLabel: blocks.length > 1 ? `${labelBase} (${index + 1}/${blocks.length})` : labelBase,
+    lines,
+  }));
+
+  announcementDeck.value = nextSlides;
   if (goLiveImmediately && nextSlides[0]) {
     projectSlide(nextSlides[0]);
   }

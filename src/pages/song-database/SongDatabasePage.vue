@@ -230,7 +230,12 @@
                 <h2 class="mobile-song-title">{{ song.title }}</h2>
                 <p class="mobile-song-artist">{{ song.artist || 'Unknown Artist' }}</p>
               </div>
-              <span class="mobile-song-key">{{ song.originalKey }} · {{ song.bpm }} BPM</span>
+              <span class="mobile-song-key">
+                {{ song.originalKey }} · {{ song.bpm }} BPM
+                <template v-if="songUsageMap.get(song.id)">
+                  · {{ formatSongUsage(songUsageMap.get(song.id)) }}
+                </template>
+              </span>
             </div>
 
             <div class="mobile-song-bottom" @click.stop>
@@ -813,6 +818,7 @@ import type { ChordChart, SetList, Song, SongSection } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { exportSongsToExcel } from '@/utils/songExcel';
 import { darkDialog } from '@/utils/darkDialog';
+import { buildSongUsageMap, formatSongUsage } from '@/utils/songUsage';
 import { matchesSongQuery, matchesSongKey, matchesSongBpm } from '@/utils/songSearch';
 import { resolveLyricSections } from '@/utils/songLyrics';
 import SongImportDialog from '@/components/SongImportDialog.vue';
@@ -862,9 +868,20 @@ const columns: QTableColumn[] = [
   { name: 'content', label: 'Content', field: 'id', align: 'left' },
   { name: 'time', label: 'Time', field: 'timeSignature', align: 'left' },
   { name: 'vocalRole', label: 'Vocal', field: (row: Song) => row.vocalRole || '—', align: 'left' },
+  {
+    name: 'usage',
+    label: 'Used',
+    field: (row: Song) => formatSongUsage(songUsageMap.value.get(row.id)),
+    align: 'left',
+    sortable: true,
+    sort: (_a: string, _b: string, rowA: Song, rowB: Song) =>
+      (songUsageMap.value.get(rowA.id)?.count ?? 0) - (songUsageMap.value.get(rowB.id)?.count ?? 0),
+  },
   { name: 'themes', label: 'Themes', field: 'themes', align: 'left' },
   { name: 'actions', label: '', field: 'id', align: 'right' },
 ];
+
+const songUsageMap = computed(() => buildSongUsageMap(store.setLists));
 
 const filteredSongs = computed(() => {
   const query = search.value || '';

@@ -32,11 +32,63 @@
             dense
             no-caps
             unelevated
+            :color="autoScroll.isScrolling.value ? 'primary' : 'grey-9'"
+            :icon="autoScroll.isScrolling.value ? 'pause' : 'play_arrow'"
+            :label="autoScroll.isScrolling.value ? 'Scrolling' : 'Auto-scroll'"
+            class="q-ml-sm"
+            @click="autoScroll.toggle()"
+          />
+          <q-btn
+            flat
+            dense
+            no-caps
+            size="sm"
+            color="grey-4"
+            :label="speedLabel"
+            aria-label="Cycle auto-scroll speed"
+            @click="autoScroll.cycleSpeed()"
+          >
+            <q-tooltip>Auto-scroll speed</q-tooltip>
+          </q-btn>
+          <q-btn
+            dense
+            no-caps
+            unelevated
+            :color="metronome.isPlaying.value ? 'primary' : 'grey-9'"
+            class="q-ml-xs metronome-btn"
+            @click="metronome.toggle(metronome.bpm.value, song.timeSignature)"
+          >
+            <span
+              class="beat-dot"
+              :class="{
+                active: metronome.isPlaying.value,
+                accent: metronome.isPlaying.value && metronome.currentBeat.value === 1,
+              }"
+            />
+            <span>{{ metronome.bpm.value }} BPM</span>
+            <q-tooltip>Toggle metronome ({{ song.timeSignature }})</q-tooltip>
+          </q-btn>
+          <q-btn
+            flat
+            dense
+            no-caps
+            size="sm"
+            color="grey-4"
+            label="Tap"
+            aria-label="Tap tempo"
+            @click="metronome.tap()"
+          >
+            <q-tooltip>Tap tempo</q-tooltip>
+          </q-btn>
+          <q-btn
+            dense
+            no-caps
+            unelevated
             color="secondary"
             text-color="dark"
             icon="print"
             label="Print"
-            class="print-btn q-ml-sm"
+            class="print-btn q-ml-xs"
             @click="printSheet"
           />
         </div>
@@ -110,6 +162,7 @@
             <q-checkbox v-model="showChords" label="Chords" dark dense />
             <q-checkbox v-model="showLyrics" label="Lyrics" dark dense />
             <q-checkbox v-model="showChordChart" label="Chord Chart" dark dense />
+            <q-checkbox v-model="twoColumnStage" label="2-Col" dark dense class="stage-col-toggle" />
             <q-btn-toggle
               v-if="showChords && hasChartDegrees"
               v-model="chordViewMode"
@@ -271,11 +324,12 @@
                 </div>
               </div>
 
-              <section
-                v-for="section in sortedSections"
-                :key="section.id"
-                class="song-section"
-              >
+              <div class="sheet-sections" :class="{ 'sheet-sections--two-col': twoColumnStage }">
+                <section
+                  v-for="section in sortedSections"
+                  :key="section.id"
+                  class="song-section"
+                >
                 <div class="section-heading-row">
                   <h3>{{ section.sectionLabel || section.type }}</h3>
                   <span v-if="showChords && chartForSection(section)" class="section-key-tag">
@@ -348,7 +402,8 @@
                   </div>
                   <div v-if="showLyrics" class="lyrics">{{ line.lyrics }}</div>
                 </div>
-              </section>
+                </section>
+              </div>
             </template>
           </div>
         </div>
@@ -360,6 +415,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useAutoScroll } from '@/composables/useAutoScroll';
+import { useMetronome } from '@/composables/useMetronome';
 import type { ChordChart, SongSection } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { buildChordChartRows, semitoneDifference, shiftKey, transposeChord } from '@/utils/chords';
@@ -399,10 +456,31 @@ const selectedCapo = ref(initialCapo);
 const showChords = ref(true);
 const showLyrics = ref(true);
 const showChordChart = ref(true);
+const twoColumnStage = ref(false);
 const chordViewMode = ref<'both' | 'chords' | 'numbers'>('both');
 const showLetterChords = computed(() => chordViewMode.value !== 'numbers');
 const showNumbers = computed(() => chordViewMode.value !== 'chords');
 const fontSize = ref(16);
+const autoScroll = useAutoScroll();
+const metronome = useMetronome(song.value?.bpm || 76);
+const speedLabel = computed(() =>
+  autoScroll.speed.value === 'slow'
+    ? 'Slow'
+    : autoScroll.speed.value === 'fast'
+      ? 'Fast'
+      : 'Med',
+);
+
+watch(
+  () => song.value?.id,
+  () => {
+    autoScroll.stop();
+    metronome.stop();
+    if (song.value?.bpm) {
+      metronome.setTempo(song.value.bpm, song.value.timeSignature);
+    }
+  },
+);
 
 const soundingKey = computed(() => {
   if (!song.value) return 'C';
@@ -924,6 +1002,48 @@ function printSheet(): void {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   color: #dfc37d;
   margin-top: 4px;
+}
+
+.metronome-btn {
+  gap: 6px;
+}
+
+.beat-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  margin-right: 6px;
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+
+.beat-dot.active {
+  background: #81c784;
+}
+
+.beat-dot.accent {
+  background: #f0d995;
+  transform: scale(1.35);
+}
+
+.stage-col-toggle {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .stage-col-toggle {
+    display: inline-flex;
+  }
+
+  .sheet-sections--two-col {
+    column-count: 2;
+    column-gap: 28px;
+  }
+
+  .sheet-sections--two-col .song-section {
+    break-inside: avoid;
+  }
 }
 
 @media (max-width: 960px) {

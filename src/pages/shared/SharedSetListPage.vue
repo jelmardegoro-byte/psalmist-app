@@ -6,18 +6,48 @@
       <header class="shared-header">
         <div class="shared-header-top">
           <span class="shared-kicker">SHARED SET LIST</span>
-          <q-btn
-            v-if="setList"
-            class="print-btn"
-            flat
-            dense
-            no-caps
-            size="sm"
-            color="secondary"
-            icon="print"
-            label="Print"
-            @click="printList"
-          />
+          <div v-if="setList && setList.songs.length" class="shared-header-actions print-btn">
+            <q-btn
+              flat
+              dense
+              no-caps
+              size="sm"
+              color="grey-4"
+              :icon="allExpanded ? 'unfold_less' : 'unfold_more'"
+              :label="allExpanded ? 'Collapse' : 'Expand All'"
+              @click="toggleAllSongs"
+            />
+            <q-btn
+              dense
+              no-caps
+              unelevated
+              size="sm"
+              :color="autoScroll.isScrolling.value ? 'primary' : 'grey-9'"
+              :icon="autoScroll.isScrolling.value ? 'pause' : 'play_arrow'"
+              :label="autoScroll.isScrolling.value ? 'Scrolling' : 'Auto-scroll'"
+              @click="toggleAutoScroll"
+            />
+            <q-btn
+              flat
+              dense
+              no-caps
+              size="sm"
+              color="grey-4"
+              :label="speedLabel"
+              aria-label="Cycle auto-scroll speed"
+              @click="autoScroll.cycleSpeed()"
+            />
+            <q-btn
+              flat
+              dense
+              no-caps
+              size="sm"
+              color="secondary"
+              icon="print"
+              label="Print"
+              @click="printList"
+            />
+          </div>
         </div>
         <template v-if="setList">
           <h1 class="shared-title">{{ setList.title }}</h1>
@@ -99,6 +129,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useAutoScroll } from '@/composables/useAutoScroll';
 import type { SharedSetList } from '@/models/worship';
 import { isFirebaseConfigured } from '@/services/firebaseAuth';
 import { subscribeToSharedSetList } from '@/services/firestoreRepository';
@@ -114,6 +145,17 @@ const setList = ref<SharedSetList | null>(null);
 const loading = ref(true);
 const loadError = ref('');
 const expandedIndexes = ref<number[]>([]);
+const autoScroll = useAutoScroll();
+const speedLabel = computed(() =>
+  autoScroll.speed.value === 'slow'
+    ? 'Slow'
+    : autoScroll.speed.value === 'fast'
+      ? 'Fast'
+      : 'Med',
+);
+const allExpanded = computed(
+  () => Boolean(setList.value?.songs.length) && expandedIndexes.value.length === setList.value!.songs.length,
+);
 
 let unsubscribe: (() => void) | null = null;
 
@@ -161,6 +203,25 @@ function toggle(index: number): void {
   else expandedIndexes.value.push(index);
 }
 
+function toggleAllSongs(): void {
+  const current = setList.value;
+  if (!current) return;
+  if (allExpanded.value) {
+    expandedIndexes.value = [];
+    autoScroll.stop();
+  } else {
+    expandedIndexes.value = current.songs.map((_, idx) => idx);
+  }
+}
+
+function toggleAutoScroll(): void {
+  const current = setList.value;
+  if (!autoScroll.isScrolling.value && current && expandedIndexes.value.length === 0) {
+    expandedIndexes.value = current.songs.map((_, idx) => idx);
+  }
+  autoScroll.toggle();
+}
+
 function printList(): void {
   const current = setList.value;
   if (!current) return;
@@ -197,8 +258,16 @@ onBeforeUnmount(() => unsubscribe?.());
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 4px;
+}
+
+.shared-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .shared-kicker {
