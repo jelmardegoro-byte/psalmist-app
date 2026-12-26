@@ -263,6 +263,7 @@ export async function publishFirestoreProjectorState(
     blackout: Boolean(state.blackout),
     fontSizeScale: Number(state.fontSizeScale) || 1,
     theme: state.theme ?? 'midnight',
+    overlay: state.overlay ?? 'none',
     customBackgroundUrl,
     showSongTitle: Boolean(state.showSongTitle),
     timerEndsAt,
@@ -309,6 +310,7 @@ export async function publishFirestoreProjectorState(
           blackout: { booleanValue: payload.blackout },
           fontSizeScale: { doubleValue: payload.fontSizeScale },
           theme: { stringValue: payload.theme },
+          overlay: { stringValue: payload.overlay },
           customBackgroundUrl:
             payload.customBackgroundUrl !== null
               ? { stringValue: payload.customBackgroundUrl }

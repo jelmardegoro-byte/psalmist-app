@@ -210,3 +210,29 @@ const THEME_MAP = new Map(PROJECTOR_THEMES.map((item) => [item.value, item]));
 export function getProjectorTheme(themeId: string): ProjectorThemeOption {
   return THEME_MAP.get(themeId) ?? PROJECTOR_THEMES[0]!;
 }
+
+export type ProjectorOverlayId = 'none' | 'bubbles' | 'bokeh' | 'stars' | 'rays' | 'dust';
+
+export interface ProjectorOverlayOption {
+  value: ProjectorOverlayId;
+  label: string;
+  icon: string;
+}
+
+export const PROJECTOR_OVERLAYS: ProjectorOverlayOption[] = [
+  { value: 'none', label: 'No Overlay', icon: 'layers_clear' },
+  { value: 'bubbles', label: 'Bubbles', icon: 'bubble_chart' },
+  { value: 'bokeh', label: 'Soft Bokeh', icon: 'blur_on' },
+  { value: 'stars', label: 'Starfield', icon: 'auto_awesome' },
+  { value: 'rays', label: 'Light Rays', icon: 'wb_sunny' },
+  { value: 'dust', label: 'Floating Dust', icon: 'grain' },
+];
+
+const OVERLAY_MAP = new Map(PROJECTOR_OVERLAYS.map((item) => [item.value, item]));
+
+export function getProjectorOverlay(overlayId?: string | null): ProjectorOverlayOption {
+  if (overlayId && OVERLAY_MAP.has(overlayId as ProjectorOverlayId)) {
+    return OVERLAY_MAP.get(overlayId as ProjectorOverlayId)!;
+  }
+  return PROJECTOR_OVERLAYS[0]!;
+}

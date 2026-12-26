@@ -506,6 +506,30 @@
                 </template>
               </q-select>
 
+              <q-select
+                v-model="projectorState.overlay"
+                outlined
+                dense
+                dark
+                emit-value
+                map-options
+                :options="overlayOptions"
+                class="overlay-select"
+                popup-content-style="background: #0d2c46; border: 1px solid #214561; border-radius: 10px;"
+                @update:model-value="syncState"
+              >
+                <template #option="scope">
+                  <q-item v-bind="scope.itemProps" dense class="q-py-xs">
+                    <q-item-section avatar style="min-width: 28px">
+                      <q-icon :name="scope.opt.icon" size="18px" color="info" />
+                    </q-item-section>
+                    <q-item-section>
+                      <q-item-label>{{ scope.opt.label }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </template>
+              </q-select>
+
               <input
                 ref="bgFileInputRef"
                 type="file"
@@ -600,6 +624,10 @@
             :style="previewBgStyle"
           >
             <template v-if="!projectorState.blackout">
+              <ProjectorOverlayLayer
+                :overlay="projectorState.overlay"
+                :is-light="previewIsLight"
+              />
               <img
                 v-if="projectorState.slide && !projectorState.cleared && projectorState.slide.imageUrl"
                 :src="projectorState.slide.imageUrl"
@@ -790,7 +818,12 @@ import {
   type ProjectorSlide,
   type ProjectorState,
 } from '@/services/projectorSync';
-import { getProjectorTheme, PROJECTOR_THEMES } from '@/services/projectorThemes';
+import {
+  getProjectorTheme,
+  PROJECTOR_OVERLAYS,
+  PROJECTOR_THEMES,
+} from '@/services/projectorThemes';
+import ProjectorOverlayLayer from '@/components/projector/ProjectorOverlayLayer.vue';
 import { useWorshipStore } from '@/stores/worship';
 import { compressBackgroundImage } from '@/utils/imageBackground';
 import { importSlideDeckFiles } from '@/utils/slideDeckImport';
@@ -879,6 +912,7 @@ const linesPerSlideOptions = [
 ];
 
 const themeOptions = PROJECTOR_THEMES;
+const overlayOptions = PROJECTOR_OVERLAYS;
 
 const setListOptions = computed(() =>
   store.setLists.map((item) => ({
@@ -1605,6 +1639,10 @@ onBeforeUnmount(() => {
   min-width: 126px;
 }
 
+.overlay-select {
+  min-width: 122px;
+}
+
 .live-preview-box {
   position: relative;
   width: 100%;
@@ -1627,6 +1665,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 10px;
   right: 12px;
+  z-index: 2;
   padding: 3px 10px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.42);
@@ -1651,7 +1690,14 @@ onBeforeUnmount(() => {
   background: #000000 !important;
 }
 
-.live-preview-box.has-custom-bg .preview-slide-meta {
+.live-preview-box.has-custom-bg .preview-slide,
+.preview-standby,
+.preview-slide-img {
+  position: relative;
+  z-index: 1;
+}
+
+.preview-slide-meta {
   color: #dbe8f5;
 }
 
@@ -1659,6 +1705,13 @@ onBeforeUnmount(() => {
 .live-preview-box.has-custom-bg .preview-standby {
   color: #ffffff;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.preview-slide,
+.preview-standby,
+.preview-slide-img {
+  position: relative;
+  z-index: 1;
 }
 
 .preview-slide-meta {
@@ -1693,7 +1746,14 @@ onBeforeUnmount(() => {
   color: #0b1d33;
 }
 
-.live-preview-box.is-light-theme .preview-slide-meta {
+.live-preview-box.is-light-theme .preview-slide,
+.preview-standby,
+.preview-slide-img {
+  position: relative;
+  z-index: 1;
+}
+
+.preview-slide-meta {
   color: #3f5870;
 }
 

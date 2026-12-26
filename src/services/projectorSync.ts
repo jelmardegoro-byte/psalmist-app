@@ -18,6 +18,7 @@ export interface ProjectorState {
   blackout: boolean;
   fontSizeScale: number;
   theme: ProjectorTheme;
+  overlay?: string;
   customBackgroundUrl?: string | null;
   showSongTitle: boolean;
   timerEndsAt: number | null;
@@ -63,6 +64,7 @@ export const DEFAULT_PROJECTOR_STATE: ProjectorState = {
   blackout: false,
   fontSizeScale: 1,
   theme: 'midnight',
+  overlay: 'none',
   customBackgroundUrl: null,
   showSongTitle: true,
   timerEndsAt: null,

@@ -16,6 +16,7 @@
     @dblclick="toggleFullscreen"
   >
     <template v-if="!state.blackout">
+      <ProjectorOverlayLayer :overlay="state.overlay" :is-light="stageIsLight" />
       <div
         v-if="state.slide && !state.cleared && state.slide.imageUrl"
         class="image-slide-stage"
@@ -83,6 +84,7 @@ import {
   type ProjectorState,
 } from '@/services/projectorSync';
 import { getProjectorTheme } from '@/services/projectorThemes';
+import ProjectorOverlayLayer from '@/components/projector/ProjectorOverlayLayer.vue';
 
 const route = useRoute();
 const sessionId = computed(() => {
@@ -398,6 +400,8 @@ onBeforeUnmount(() => {
 }
 
 .slide-container {
+  position: relative;
+  z-index: 1;
   width: min(1220px, 100%);
   text-align: center;
   display: flex;
@@ -453,6 +457,8 @@ onBeforeUnmount(() => {
 }
 
 .standby-mark {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
