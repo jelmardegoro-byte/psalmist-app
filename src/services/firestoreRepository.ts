@@ -249,12 +249,17 @@ export async function publishFirestoreProjectorState(
     typeof state.timerEndsAt === 'number' && Number.isFinite(state.timerEndsAt)
       ? state.timerEndsAt
       : null;
+  const customBackgroundUrl =
+    typeof state.customBackgroundUrl === 'string' && state.customBackgroundUrl.trim()
+      ? state.customBackgroundUrl
+      : null;
   const payload = {
     slide: sanitizedSlide,
     cleared: Boolean(state.cleared),
     blackout: Boolean(state.blackout),
     fontSizeScale: Number(state.fontSizeScale) || 1,
     theme: state.theme ?? 'midnight',
+    customBackgroundUrl,
     showSongTitle: Boolean(state.showSongTitle),
     timerEndsAt,
     updatedAt,
@@ -296,6 +301,10 @@ export async function publishFirestoreProjectorState(
           blackout: { booleanValue: payload.blackout },
           fontSizeScale: { doubleValue: payload.fontSizeScale },
           theme: { stringValue: payload.theme },
+          customBackgroundUrl:
+            payload.customBackgroundUrl !== null
+              ? { stringValue: payload.customBackgroundUrl }
+              : { nullValue: null },
           showSongTitle: { booleanValue: payload.showSongTitle },
           timerEndsAt:
             payload.timerEndsAt !== null

@@ -4,8 +4,13 @@
     class="projector-stage"
     :class="[
       `theme--${state.theme}`,
-      { 'is-blackout': state.blackout, 'cursor-hidden': !controlsVisible },
+      {
+        'is-blackout': state.blackout,
+        'has-custom-bg': Boolean(state.customBackgroundUrl) && !state.blackout,
+        'cursor-hidden': !controlsVisible,
+      },
     ]"
+    :style="stageBgStyle"
     @mousemove="revealControls"
     @dblclick="toggleFullscreen"
   >
@@ -90,6 +95,16 @@ let resizeObserver: ResizeObserver | null = null;
 const lyricsStyle = computed(() => ({
   '--font-scale': String((state.value.fontSizeScale || 1) * fitMultiplier.value),
 }));
+
+const stageBgStyle = computed(() => {
+  const url = state.value.customBackgroundUrl;
+  if (!url || state.value.blackout) return undefined;
+  return {
+    backgroundImage: `linear-gradient(rgba(5, 11, 22, 0.45), rgba(5, 11, 22, 0.55)), url("${url}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  };
+});
 
 const timerRemainingMs = computed(() => {
   const endsAt = state.value.timerEndsAt;
@@ -330,6 +345,27 @@ onBeforeUnmount(() => {
 
 .projector-stage.is-blackout {
   background: #000000 !important;
+}
+
+.projector-stage.has-custom-bg {
+  color: #ffffff;
+}
+
+.projector-stage.has-custom-bg .lyric-line {
+  color: #ffffff;
+  text-shadow:
+    0 4px 22px rgba(0, 0, 0, 0.85),
+    0 1px 4px rgba(0, 0, 0, 0.92);
+}
+
+.projector-stage.has-custom-bg .slide-song-title {
+  color: #dbe8f5;
+}
+
+.projector-stage.has-custom-bg .slide-section-pill {
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.4);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .projector-timer {

@@ -428,6 +428,41 @@
                 </template>
               </q-select>
 
+              <input
+                ref="bgFileInputRef"
+                type="file"
+                accept="image/*"
+                class="hidden"
+                @change="handleBgUpload"
+              />
+              <q-btn-group unelevated class="bg-upload-group">
+                <q-btn
+                  dense
+                  no-caps
+                  :outline="!projectorState.customBackgroundUrl"
+                  :color="projectorState.customBackgroundUrl ? 'primary' : 'grey-4'"
+                  icon="image"
+                  :label="projectorState.customBackgroundUrl ? 'Custom Bg' : 'Background'"
+                  :loading="uploadingBg"
+                  class="q-px-sm"
+                  aria-label="Upload custom background image"
+                  @click="triggerBgUpload"
+                >
+                  <q-tooltip>Upload custom background image</q-tooltip>
+                </q-btn>
+                <q-btn
+                  v-if="projectorState.customBackgroundUrl"
+                  dense
+                  no-caps
+                  color="grey-9"
+                  icon="close"
+                  aria-label="Clear custom background image"
+                  @click="clearCustomBackground"
+                >
+                  <q-tooltip>Remove custom background</q-tooltip>
+                </q-btn>
+              </q-btn-group>
+
               <q-toggle
                 v-model="projectorState.showSongTitle"
                 dense
@@ -476,7 +511,14 @@
 
           <div
             class="live-preview-box"
-            :class="[`theme--${projectorState.theme}`, { 'is-blackout': projectorState.blackout }]"
+            :class="[
+              `theme--${projectorState.theme}`,
+              {
+                'is-blackout': projectorState.blackout,
+                'has-custom-bg': Boolean(projectorState.customBackgroundUrl) && !projectorState.blackout,
+              },
+            ]"
+            :style="previewBgStyle"
           >
             <template v-if="!projectorState.blackout">
               <div v-if="projectorState.slide && !projectorState.cleared" class="preview-slide">
@@ -657,6 +699,7 @@ import {
   type ProjectorState,
 } from '@/services/projectorSync';
 import { useWorshipStore } from '@/stores/worship';
+import { compressBackgroundImage } from '@/utils/imageBackground';
 import { matchesSongQuery } from '@/utils/songSearch';
 
 const route = useRoute();
@@ -664,6 +707,8 @@ const router = useRouter();
 const store = useWorshipStore();
 
 const searchInputRef = ref<InstanceType<typeof QInput> | null>(null);
+const bgFileInputRef = ref<HTMLInputElement | null>(null);
+const uploadingBg = ref(false);
 const sourceMode = ref<'songs' | 'scripture' | 'custom'>('songs');
 const searchQuery = ref('');
 const selectedSetListId = ref<string | null>(null);
@@ -818,6 +863,52 @@ const timerRemainingMs = computed(() => {
 const timerActive = computed(() => timerRemainingMs.value > 0);
 const timerLabel = computed(() => formatTimerRemaining(timerRemainingMs.value));
 const timerButtonLabel = computed(() => (timerActive.value ? timerLabel.value : 'Timer'));
+const previewBgStyle = computed(() => {
+  const url = projectorState.value.customBackgroundUrl;
+  if (!url || projectorState.value.blackout) return undefined;
+  return {
+    backgroundImage: `linear-gradient(rgba(5, 11, 22, 0.45), rgba(5, 11, 22, 0.55)), url("${url}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  };
+});
+
+function triggerBgUpload(): void {
+  bgFileInputRef.value?.click();
+}
+
+async function handleBgUpload(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+
+  uploadingBg.value = true;
+  try {
+    const dataUrl = await compressBackgroundImage(file);
+    projectorState.value = {
+      ...projectorState.value,
+      customBackgroundUrl: dataUrl,
+    };
+    syncState();
+    Notify.create({ type: 'positive', message: 'Background template updated', timeout: 1800 });
+  } catch (err) {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Could not load background image.',
+    });
+  } finally {
+    uploadingBg.value = false;
+  }
+}
+
+function clearCustomBackground(): void {
+  projectorState.value = {
+    ...projectorState.value,
+    customBackgroundUrl: null,
+  };
+  syncState();
+}
 
 function syncState(): void {
   const payload: ProjectorState = {
@@ -1456,6 +1547,16 @@ onBeforeUnmount(() => {
 
 .live-preview-box.is-blackout {
   background: #000000 !important;
+}
+
+.live-preview-box.has-custom-bg .preview-slide-meta {
+  color: #dbe8f5;
+}
+
+.live-preview-box.has-custom-bg .preview-lines p,
+.live-preview-box.has-custom-bg .preview-standby {
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
 }
 
 .preview-slide-meta {
