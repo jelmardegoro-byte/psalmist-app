@@ -184,7 +184,7 @@ const userInitials = computed(() => {
   return name
     .split(/\s+/)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
+    .map((part: string) => part[0]?.toUpperCase() ?? '')
     .join('');
 });
 

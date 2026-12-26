@@ -3,6 +3,25 @@ const MAX_BG_HEIGHT = 720;
 const MAX_DATA_URL_BYTES = 450_000;
 
 /**
+ * Compresses an HTMLCanvasElement to a JPEG data URL under maxBytes.
+ */
+export function compressCanvasToDataUrl(
+  canvas: HTMLCanvasElement,
+  maxBytes = MAX_DATA_URL_BYTES,
+): string {
+  let quality = 0.82;
+  let dataUrl = canvas.toDataURL('image/jpeg', quality);
+  while (dataUrl.length > maxBytes && quality > 0.35) {
+    quality -= 0.1;
+    dataUrl = canvas.toDataURL('image/jpeg', quality);
+  }
+  if (dataUrl.length > maxBytes) {
+    throw new Error('Slide image is too complex to fit within sync limits.');
+  }
+  return dataUrl;
+}
+
+/**
  * Resizes and compresses an uploaded background image to a compact JPEG data URL
  * so it fits comfortably in localStorage and Firestore's 1 MB document limit.
  */
@@ -31,19 +50,9 @@ export function compressBackgroundImage(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-
-        let quality = 0.8;
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        while (dataUrl.length > MAX_DATA_URL_BYTES && quality > 0.35) {
-          quality -= 0.1;
-          dataUrl = canvas.toDataURL('image/jpeg', quality);
-        }
-
-        if (dataUrl.length > MAX_DATA_URL_BYTES) {
-          reject(new Error('Image is too complex to fit within sync limits. Try a smaller image.'));
-          return;
-        }
-        resolve(dataUrl);
+        resolve(compressCanvasToDataUrl(canvas));
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error('Could not compress the selected image.'));
       } finally {
         URL.revokeObjectURL(objectUrl);
       }

@@ -92,6 +92,23 @@
               <span class="song-info">
                 <b>{{ song.title }}</b>
                 <small>{{ song.artist || 'Unknown Artist' }} · {{ song.originalKey }} · {{ song.bpm }} BPM</small>
+                <span
+                  v-if="!songHasLyrics(song) || !songHasChords(song)"
+                  class="row items-center q-gutter-xs q-mt-xs"
+                >
+                  <q-badge
+                    v-if="!songHasLyrics(song)"
+                    color="grey-8"
+                    text-color="amber-3"
+                    label="No lyrics"
+                  />
+                  <q-badge
+                    v-if="!songHasChords(song)"
+                    color="grey-8"
+                    text-color="amber-3"
+                    label="No chords"
+                  />
+                </span>
               </span>
               <span class="song-add">
                 <q-badge
@@ -292,6 +309,7 @@ import type { SetList, SetListSong, Song } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { semitoneDifference } from '@/utils/chords';
 import { darkDialog } from '@/utils/darkDialog';
+import { songHasChords, songHasLyrics } from '@/utils/songLyrics';
 import { matchesSongQuery } from '@/utils/songSearch';
 import ShareSetListDialog from '@/components/ShareSetListDialog.vue';
 

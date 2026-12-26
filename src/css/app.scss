@@ -87,6 +87,65 @@ a:focus-visible {
   }
 }
 
+@keyframes projectorMotionFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes projectorMotionDrift {
+  0% {
+    background-position: 0% 0%;
+  }
+  50% {
+    background-position: 100% 100%;
+  }
+  100% {
+    background-position: 0% 0%;
+  }
+}
+
+@keyframes projectorMotionPulse {
+  0% {
+    background-position: 50% 0%;
+  }
+  50% {
+    background-position: 50% 100%;
+  }
+  100% {
+    background-position: 50% 0%;
+  }
+}
+
+.projector-motion--flow {
+  background-size: 240% 240% !important;
+  animation: projectorMotionFlow 16s ease-in-out infinite;
+}
+
+.projector-motion--drift {
+  background-size: 220% 220% !important;
+  animation: projectorMotionDrift 20s ease-in-out infinite;
+}
+
+.projector-motion--pulse {
+  background-size: 200% 200% !important;
+  animation: projectorMotionPulse 14s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projector-motion--flow,
+  .projector-motion--drift,
+  .projector-motion--pulse {
+    animation: none;
+  }
+}
+
 @media print {
   body,
   .q-page {

@@ -1,14 +1,6 @@
 import type { Song } from '@/models/worship';
 
-export type ProjectorTheme =
-  | 'midnight'
-  | 'obsidian'
-  | 'warm-dark'
-  | 'cathedral-gold'
-  | 'emerald-grace'
-  | 'royal-purple'
-  | 'sunset-amber'
-  | 'clean-light';
+export type ProjectorTheme = string;
 
 export interface ProjectorSlide {
   songId: string;
@@ -17,6 +9,7 @@ export interface ProjectorSlide {
   sectionId: string;
   sectionLabel: string;
   lines: string[];
+  imageUrl?: string | null;
 }
 
 export interface ProjectorState {

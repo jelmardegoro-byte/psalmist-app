@@ -241,6 +241,10 @@ export async function publishFirestoreProjectorState(
         sectionId: state.slide.sectionId ?? '',
         sectionLabel: state.slide.sectionLabel ?? '',
         lines: Array.isArray(state.slide.lines) ? state.slide.lines : [],
+        imageUrl:
+          typeof state.slide.imageUrl === 'string' && state.slide.imageUrl.trim()
+            ? state.slide.imageUrl
+            : null,
       }
     : null;
 
@@ -293,6 +297,10 @@ export async function publishFirestoreProjectorState(
                         values: sanitizedSlide.lines.map((line) => ({ stringValue: String(line) })),
                       },
                     },
+                    imageUrl:
+                      sanitizedSlide.imageUrl !== null
+                        ? { stringValue: sanitizedSlide.imageUrl }
+                        : { nullValue: null },
                   },
                 },
               }

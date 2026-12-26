@@ -3,9 +3,10 @@
     ref="stageRef"
     class="projector-stage"
     :class="[
-      `theme--${state.theme}`,
+      stageMotionClass,
       {
         'is-blackout': state.blackout,
+        'is-light-theme': stageIsLight,
         'has-custom-bg': Boolean(state.customBackgroundUrl) && !state.blackout,
         'cursor-hidden': !controlsVisible,
       },
@@ -15,7 +16,18 @@
     @dblclick="toggleFullscreen"
   >
     <template v-if="!state.blackout">
-      <div v-if="state.slide && !state.cleared" ref="slideContainerRef" class="slide-container">
+      <div
+        v-if="state.slide && !state.cleared && state.slide.imageUrl"
+        class="image-slide-stage"
+      >
+        <img
+          :src="state.slide.imageUrl"
+          :alt="state.slide.songTitle || 'Presentation slide'"
+          class="image-slide-img"
+        />
+      </div>
+
+      <div v-else-if="state.slide && !state.cleared" ref="slideContainerRef" class="slide-container">
         <div v-if="state.showSongTitle" class="slide-header">
           <span class="slide-song-title">{{ state.slide.songTitle }}</span>
           <span class="slide-section-pill">{{ state.slide.sectionLabel }}</span>
@@ -70,6 +82,7 @@ import {
   subscribeToProjectorState,
   type ProjectorState,
 } from '@/services/projectorSync';
+import { getProjectorTheme } from '@/services/projectorThemes';
 
 const route = useRoute();
 const sessionId = computed(() => {
@@ -96,14 +109,28 @@ const lyricsStyle = computed(() => ({
   '--font-scale': String((state.value.fontSizeScale || 1) * fitMultiplier.value),
 }));
 
+const activeStageTheme = computed(() => getProjectorTheme(state.value.theme));
+const stageIsLight = computed(
+  () =>
+    !state.value.blackout &&
+    !state.value.customBackgroundUrl &&
+    Boolean(activeStageTheme.value.isLight),
+);
+const stageMotionClass = computed(() => {
+  if (state.value.blackout || state.value.customBackgroundUrl) return '';
+  return activeStageTheme.value.motion ? `projector-motion--${activeStageTheme.value.motion}` : '';
+});
 const stageBgStyle = computed(() => {
+  if (state.value.blackout) return undefined;
   const url = state.value.customBackgroundUrl;
-  if (!url || state.value.blackout) return undefined;
-  return {
-    backgroundImage: `linear-gradient(rgba(5, 11, 22, 0.45), rgba(5, 11, 22, 0.55)), url("${url}")`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-  };
+  if (url) {
+    return {
+      backgroundImage: `linear-gradient(rgba(5, 11, 22, 0.45), rgba(5, 11, 22, 0.55)), url("${url}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    };
+  }
+  return { background: activeStageTheme.value.background };
 });
 
 const timerRemainingMs = computed(() => {
@@ -276,68 +303,20 @@ onBeforeUnmount(() => {
   cursor: none;
 }
 
-.projector-stage.theme--midnight {
-  background:
-    radial-gradient(circle at 20% 20%, rgba(25, 118, 210, 0.28), transparent 46%),
-    radial-gradient(circle at 80% 80%, rgba(212, 160, 23, 0.16), transparent 44%),
-    linear-gradient(160deg, #040912 0%, #091526 55%, #0e2038 100%);
-}
-
-.projector-stage.theme--obsidian {
-  background: #000000;
-}
-
-.projector-stage.theme--warm-dark {
-  background:
-    radial-gradient(circle at 50% 25%, rgba(212, 160, 23, 0.2), transparent 52%),
-    linear-gradient(170deg, #0c0d12 0%, #171822 100%);
-}
-
-.projector-stage.theme--cathedral-gold {
-  background:
-    radial-gradient(circle at 50% 15%, rgba(217, 164, 65, 0.28), transparent 52%),
-    radial-gradient(circle at 85% 85%, rgba(120, 45, 60, 0.24), transparent 48%),
-    linear-gradient(160deg, #160d18 0%, #1f1424 55%, #120c14 100%);
-}
-
-.projector-stage.theme--emerald-grace {
-  background:
-    radial-gradient(circle at 25% 20%, rgba(26, 158, 130, 0.26), transparent 48%),
-    radial-gradient(circle at 80% 80%, rgba(16, 110, 140, 0.22), transparent 48%),
-    linear-gradient(160deg, #041517 0%, #092629 55%, #061b22 100%);
-}
-
-.projector-stage.theme--royal-purple {
-  background:
-    radial-gradient(circle at 30% 20%, rgba(140, 82, 255, 0.25), transparent 50%),
-    radial-gradient(circle at 80% 80%, rgba(212, 160, 23, 0.14), transparent 45%),
-    linear-gradient(160deg, #0e071c 0%, #1c1036 55%, #130b24 100%);
-}
-
-.projector-stage.theme--sunset-amber {
-  background:
-    radial-gradient(circle at 75% 20%, rgba(230, 115, 45, 0.24), transparent 50%),
-    radial-gradient(circle at 20% 85%, rgba(180, 60, 60, 0.2), transparent 48%),
-    linear-gradient(160deg, #170d0a 0%, #261611 55%, #140c0a 100%);
-}
-
-.projector-stage.theme--clean-light {
-  background:
-    radial-gradient(circle at 50% 0%, rgba(195, 163, 91, 0.14), transparent 55%),
-    linear-gradient(180deg, #f7f9fc 0%, #e9eff6 100%);
+.projector-stage.is-light-theme {
   color: #0b1d33;
 }
 
-.projector-stage.theme--clean-light .lyric-line {
+.projector-stage.is-light-theme .lyric-line {
   color: #0b1d33;
   text-shadow: none;
 }
 
-.projector-stage.theme--clean-light .slide-song-title {
+.projector-stage.is-light-theme .slide-song-title {
   color: #3f5870;
 }
 
-.projector-stage.theme--clean-light .slide-section-pill {
+.projector-stage.is-light-theme .slide-section-pill {
   color: #0b1d33;
   background: rgba(11, 29, 51, 0.08);
   border-color: rgba(11, 29, 51, 0.16);
@@ -366,6 +345,21 @@ onBeforeUnmount(() => {
   color: #ffffff;
   background: rgba(0, 0, 0, 0.4);
   border-color: rgba(255, 255, 255, 0.25);
+}
+
+.image-slide-stage {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.image-slide-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .projector-timer {

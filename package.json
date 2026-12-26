@@ -19,6 +19,7 @@
   "dependencies": {
     "@quasar/extras": "^2.1.0",
     "firebase": "^13.5.0",
+    "pdfjs-dist": "^6.5.438",
     "pinia": "^4.0.2",
     "qrcode": "^1.5.4",
     "quasar": "2.24.0",

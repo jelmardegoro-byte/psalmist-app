@@ -64,6 +64,7 @@
               dense
               no-caps
               unelevated
+              class="source-mode-toggle"
               toggle-color="primary"
               color="grey-9"
               text-color="grey-4"
@@ -132,6 +133,13 @@
                 <div class="song-result-copy">
                   <div class="song-result-title">{{ song.title }}</div>
                   <div class="song-result-artist">{{ song.artist || 'Unknown artist' }}</div>
+                  <q-badge
+                    v-if="!songHasLyrics(song)"
+                    color="grey-8"
+                    text-color="amber-3"
+                    label="No lyrics"
+                    class="q-mt-xs"
+                  />
                 </div>
                 <q-btn
                   size="sm"
@@ -168,6 +176,13 @@
               <div class="song-result-copy">
                 <div class="song-result-title">{{ song.title }}</div>
                 <div class="song-result-artist">{{ song.artist || 'Unknown artist' }}</div>
+                <q-badge
+                  v-if="!songHasLyrics(song)"
+                  color="grey-8"
+                  text-color="amber-3"
+                  label="No lyrics"
+                  class="q-mt-xs"
+                />
                 <div v-if="getLyricMatchSnippet(song)" class="song-lyric-match">
                   “{{ getLyricMatchSnippet(song) }}”
                 </div>
@@ -206,7 +221,22 @@
 
           <template v-else-if="sourceMode === 'scripture'">
             <div class="sub-label">
-              <span>OFFLINE KJV LOOKUP</span>
+              <span>OFFLINE BIBLE LOOKUP</span>
+              <q-btn-toggle
+                v-model="bibleTranslation"
+                dense
+                no-caps
+                unelevated
+                size="sm"
+                toggle-color="primary"
+                color="grey-9"
+                text-color="grey-4"
+                :options="[
+                  { label: 'KJV', value: 'KJV' },
+                  { label: 'BSB', value: 'BSB' },
+                ]"
+                @update:model-value="onTranslationChange"
+              />
             </div>
             <div class="scripture-lookup-row q-mb-sm">
               <q-input
@@ -215,7 +245,7 @@
                 dense
                 dark
                 clearable
-                placeholder="e.g. John 3:16 or Psalm 23:1-3"
+                placeholder="e.g. John 3:16"
                 class="scripture-query-input"
                 @keyup.enter="lookupScripture(true)"
               >
@@ -293,6 +323,44 @@
           </template>
 
           <template v-else>
+            <div class="sub-label">
+              <span>POWERPOINT / MAC KEYNOTE (PDF OR IMAGES)</span>
+            </div>
+            <input
+              ref="deckFileInputRef"
+              type="file"
+              accept="application/pdf,.pdf,image/*"
+              multiple
+              class="hidden"
+              @change="handleDeckUpload"
+            />
+            <div class="row items-center q-gutter-xs q-mb-xs">
+              <q-btn
+                outline
+                no-caps
+                color="secondary"
+                icon="upload_file"
+                label="Upload Slides (PDF or PNG/JPG)"
+                :loading="uploadingDeck"
+                class="col"
+                @click="triggerDeckUpload"
+              />
+              <q-btn
+                v-if="announcementDeck.length"
+                flat
+                dense
+                no-caps
+                color="negative"
+                icon="delete_outline"
+                label="Clear"
+                aria-label="Remove uploaded slides"
+                @click="clearUploadedDeck"
+              />
+            </div>
+            <div class="text-caption text-grey-5 q-mb-md">
+              In PowerPoint or Mac Keynote, export as <b>PDF</b> or <b>Images</b>, then upload here.
+            </div>
+
             <div class="sub-label">
               <span>ANNOUNCEMENT / CUSTOM SLIDES</span>
             </div>
@@ -424,6 +492,9 @@
                     <q-item-section>
                       <q-item-label>{{ scope.opt.label }}</q-item-label>
                     </q-item-section>
+                    <q-item-section v-if="scope.opt.motion" side>
+                      <q-icon name="motion_photos_on" size="15px" color="info" />
+                    </q-item-section>
                   </q-item>
                 </template>
               </q-select>
@@ -512,16 +583,23 @@
           <div
             class="live-preview-box"
             :class="[
-              `theme--${projectorState.theme}`,
+              previewMotionClass,
               {
                 'is-blackout': projectorState.blackout,
+                'is-light-theme': previewIsLight,
                 'has-custom-bg': Boolean(projectorState.customBackgroundUrl) && !projectorState.blackout,
               },
             ]"
             :style="previewBgStyle"
           >
             <template v-if="!projectorState.blackout">
-              <div v-if="projectorState.slide && !projectorState.cleared" class="preview-slide">
+              <img
+                v-if="projectorState.slide && !projectorState.cleared && projectorState.slide.imageUrl"
+                :src="projectorState.slide.imageUrl"
+                :alt="projectorState.slide.songTitle || 'Presentation slide'"
+                class="preview-slide-img"
+              />
+              <div v-else-if="projectorState.slide && !projectorState.cleared" class="preview-slide">
                 <div v-if="projectorState.showSongTitle" class="preview-slide-meta">
                   {{ projectorState.slide.songTitle }} · {{ projectorState.slide.sectionLabel }}
                 </div>
@@ -601,7 +679,13 @@
                 <span class="slide-card-badge">{{ index + 1 }}. {{ slide.sectionLabel }}</span>
                 <span v-if="isSlideLive(slide)" class="slide-live-tag">LIVE</span>
               </div>
-              <div class="slide-card-lyrics">
+              <img
+                v-if="slide.imageUrl"
+                :src="slide.imageUrl"
+                :alt="slide.sectionLabel"
+                class="slide-card-thumb"
+              />
+              <div v-else class="slide-card-lyrics">
                 <div v-for="(line, lIdx) in slide.lines" :key="lIdx">{{ line }}</div>
               </div>
             </button>
@@ -682,10 +766,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Song } from '@/models/worship';
 import {
+  type BibleTranslation,
   buildCustomScriptureSlides,
   buildScriptureSlides,
-  lookupKjvReference,
-  preloadKjvBible,
+  lookupBibleReference,
+  preloadBible,
 } from '@/services/bibleProjection';
 import { isFirebaseConfigured } from '@/services/firebaseAuth';
 import { publishFirestoreProjectorState } from '@/services/firestoreRepository';
@@ -698,8 +783,11 @@ import {
   type ProjectorSlide,
   type ProjectorState,
 } from '@/services/projectorSync';
+import { getProjectorTheme, PROJECTOR_THEMES } from '@/services/projectorThemes';
 import { useWorshipStore } from '@/stores/worship';
 import { compressBackgroundImage } from '@/utils/imageBackground';
+import { importSlideDeckFiles } from '@/utils/slideDeckImport';
+import { songHasLyrics } from '@/utils/songLyrics';
 import { matchesSongQuery } from '@/utils/songSearch';
 
 const route = useRoute();
@@ -709,6 +797,8 @@ const store = useWorshipStore();
 const searchInputRef = ref<InstanceType<typeof QInput> | null>(null);
 const bgFileInputRef = ref<HTMLInputElement | null>(null);
 const uploadingBg = ref(false);
+const deckFileInputRef = ref<HTMLInputElement | null>(null);
+const uploadingDeck = ref(false);
 const sourceMode = ref<'songs' | 'scripture' | 'custom'>('songs');
 const searchQuery = ref('');
 const selectedSetListId = ref<string | null>(null);
@@ -716,6 +806,7 @@ const queueSongIds = ref<string[]>([]);
 const selectedSongId = ref<string | null>(null);
 const maxLinesPerSlide = ref<number>(4);
 
+const bibleTranslation = ref<BibleTranslation>('KJV');
 const scriptureQuery = ref('');
 const scriptureLoading = ref(false);
 const scriptureError = ref('');
@@ -780,16 +871,7 @@ const linesPerSlideOptions = [
   { label: 'Full section', value: 0 },
 ];
 
-const themeOptions = [
-  { label: 'Midnight', value: 'midnight', swatch: '#0d2340' },
-  { label: 'Pure Black', value: 'obsidian', swatch: '#000000' },
-  { label: 'Warm Dark', value: 'warm-dark', swatch: '#1d1c24' },
-  { label: 'Cathedral Gold', value: 'cathedral-gold', swatch: '#2a1a2e' },
-  { label: 'Emerald Grace', value: 'emerald-grace', swatch: '#0b2d30' },
-  { label: 'Royal Purple', value: 'royal-purple', swatch: '#251447' },
-  { label: 'Sunset Amber', value: 'sunset-amber', swatch: '#321b14' },
-  { label: 'Clean Light', value: 'clean-light', swatch: '#eef3f9' },
-];
+const themeOptions = PROJECTOR_THEMES;
 
 const setListOptions = computed(() =>
   store.setLists.map((item) => ({
@@ -863,18 +945,79 @@ const timerRemainingMs = computed(() => {
 const timerActive = computed(() => timerRemainingMs.value > 0);
 const timerLabel = computed(() => formatTimerRemaining(timerRemainingMs.value));
 const timerButtonLabel = computed(() => (timerActive.value ? timerLabel.value : 'Timer'));
+const activeTheme = computed(() => getProjectorTheme(projectorState.value.theme));
+const previewIsLight = computed(
+  () =>
+    !projectorState.value.blackout &&
+    !projectorState.value.customBackgroundUrl &&
+    Boolean(activeTheme.value.isLight),
+);
+const previewMotionClass = computed(() => {
+  if (projectorState.value.blackout || projectorState.value.customBackgroundUrl) return '';
+  return activeTheme.value.motion ? `projector-motion--${activeTheme.value.motion}` : '';
+});
 const previewBgStyle = computed(() => {
+  if (projectorState.value.blackout) return undefined;
   const url = projectorState.value.customBackgroundUrl;
-  if (!url || projectorState.value.blackout) return undefined;
-  return {
-    backgroundImage: `linear-gradient(rgba(5, 11, 22, 0.45), rgba(5, 11, 22, 0.55)), url("${url}")`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-  };
+  if (url) {
+    return {
+      backgroundImage: `linear-gradient(rgba(5, 11, 22, 0.45), rgba(5, 11, 22, 0.55)), url("${url}")`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    };
+  }
+  return { background: activeTheme.value.background };
 });
 
 function triggerBgUpload(): void {
   bgFileInputRef.value?.click();
+}
+
+function triggerDeckUpload(): void {
+  deckFileInputRef.value?.click();
+}
+
+async function handleDeckUpload(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const files = input.files;
+  if (!files?.length) return;
+
+  uploadingDeck.value = true;
+  try {
+    const importedSlides = await importSlideDeckFiles(files);
+    if (!importedSlides.length) {
+      Notify.create({ type: 'warning', message: 'No slides found in the selected file(s).' });
+      return;
+    }
+    announcementDeck.value = importedSlides;
+    projectSlide(importedSlides[0]!);
+    Notify.create({
+      type: 'positive',
+      message: `Loaded ${importedSlides.length} ${importedSlides.length === 1 ? 'slide' : 'slides'}`,
+      timeout: 2000,
+    });
+  } catch (err) {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Could not import slides.',
+    });
+  } finally {
+    input.value = '';
+    uploadingDeck.value = false;
+  }
+}
+
+function clearUploadedDeck(): void {
+  const activeDeckId = announcementDeck.value[0]?.songId;
+  announcementDeck.value = [];
+  if (activeDeckId && projectorState.value.slide?.songId === activeDeckId) {
+    projectorState.value = {
+      ...projectorState.value,
+      slide: null,
+      cleared: false,
+    };
+    syncState();
+  }
 }
 
 async function handleBgUpload(event: Event): Promise<void> {
@@ -984,7 +1127,7 @@ async function lookupScripture(goLiveImmediately: boolean): Promise<void> {
   scriptureLoading.value = true;
   scriptureError.value = '';
   try {
-    const result = await lookupKjvReference(scriptureQuery.value);
+    const result = await lookupBibleReference(scriptureQuery.value, bibleTranslation.value);
     scriptureEntry.value = {
       reference: result.reference,
       translation: result.translation,
@@ -1218,8 +1361,15 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
+function onTranslationChange(): void {
+  if (scriptureQuery.value.trim() && scriptureEntry.value) {
+    void lookupScripture(false);
+  }
+}
+
 onMounted(() => {
-  preloadKjvBible();
+  preloadBible('KJV');
+  preloadBible('BSB');
 
   const songIdParam = typeof route.query.songId === 'string' ? route.query.songId : '';
   const setListIdParam = typeof route.query.setListId === 'string' ? route.query.setListId : '';
@@ -1482,58 +1632,18 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
-.live-preview-box.theme--clean-light .preview-timer {
+.live-preview-box.is-light-theme .preview-timer {
   background: rgba(11, 29, 51, 0.08);
   border-color: rgba(11, 29, 51, 0.18);
   color: #0b1d33;
 }
 
-.live-preview-box.theme--midnight {
-  background: linear-gradient(160deg, #050b16 0%, #0d1f38 100%);
-}
-
-.live-preview-box.theme--obsidian {
-  background: #000000;
-}
-
-.live-preview-box.theme--warm-dark {
-  background: linear-gradient(170deg, #0d0e14 0%, #1a1b26 100%);
-}
-
-.live-preview-box.theme--cathedral-gold {
-  background:
-    radial-gradient(circle at 50% 15%, rgba(217, 164, 65, 0.28), transparent 52%),
-    linear-gradient(160deg, #160d18 0%, #1f1424 100%);
-}
-
-.live-preview-box.theme--emerald-grace {
-  background:
-    radial-gradient(circle at 25% 20%, rgba(26, 158, 130, 0.26), transparent 48%),
-    linear-gradient(160deg, #041517 0%, #092629 100%);
-}
-
-.live-preview-box.theme--royal-purple {
-  background:
-    radial-gradient(circle at 30% 20%, rgba(140, 82, 255, 0.25), transparent 50%),
-    linear-gradient(160deg, #0e071c 0%, #1c1036 100%);
-}
-
-.live-preview-box.theme--sunset-amber {
-  background:
-    radial-gradient(circle at 75% 20%, rgba(230, 115, 45, 0.24), transparent 50%),
-    linear-gradient(160deg, #170d0a 0%, #261611 100%);
-}
-
-.live-preview-box.theme--clean-light {
-  background: linear-gradient(180deg, #f7f9fc 0%, #e9eff6 100%);
-}
-
-.live-preview-box.theme--clean-light .preview-slide-meta {
+.live-preview-box.is-light-theme .preview-slide-meta {
   color: #3f5870;
 }
 
-.live-preview-box.theme--clean-light .preview-lines p,
-.live-preview-box.theme--clean-light .preview-standby {
+.live-preview-box.is-light-theme .preview-lines p,
+.live-preview-box.is-light-theme .preview-standby {
   color: #0b1d33;
 }
 
@@ -1659,6 +1769,22 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
+.preview-slide-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.slide-card-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #000000;
+}
+
 .empty-hint {
   padding: 18px;
   text-align: center;
@@ -1734,6 +1860,12 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .source-mode-toggle {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .live-preview-box {
     aspect-ratio: auto;
     min-height: 148px;

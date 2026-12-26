@@ -78,14 +78,20 @@ const BOOK_ALIASES: Record<string, string> = {
   rev: 'Revelation',
 };
 
-let kjvCache: BibleBook[] | null = null;
-let kjvPromise: Promise<BibleBook[]> | null = null;
+export type BibleTranslation = 'KJV' | 'BSB';
+
+const TRANSLATION_FILES: Record<BibleTranslation, { url: string; cacheKey: string }> = {
+  KJV: { url: '/bible/kjv.json', cacheKey: 'kjv-v1' },
+  BSB: { url: '/bible/bsb.json', cacheKey: 'bsb-v1' },
+};
+
+const bibleCache = new Map<BibleTranslation, BibleBook[]>();
+const biblePromises = new Map<BibleTranslation, Promise<BibleBook[]>>();
 
 const BIBLE_DB_NAME = 'psalmist-bible';
 const BIBLE_STORE_NAME = 'bible';
-const KJV_CACHE_KEY = 'kjv-v1';
 
-/** Opens the tiny IndexedDB used to cache the KJV Bible for offline use. */
+/** Opens the tiny IndexedDB used to cache offline Bibles for offline use. */
 function openBibleDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
@@ -106,13 +112,13 @@ function openBibleDb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function readCachedKjv(): Promise<BibleBook[] | null> {
+async function readCachedBible(cacheKey: string): Promise<BibleBook[] | null> {
   const db = await openBibleDb();
   if (!db) return null;
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(BIBLE_STORE_NAME, 'readonly');
-      const req = tx.objectStore(BIBLE_STORE_NAME).get(KJV_CACHE_KEY);
+      const req = tx.objectStore(BIBLE_STORE_NAME).get(cacheKey);
       req.onsuccess = () => {
         const value = req.result as BibleBook[] | undefined;
         resolve(Array.isArray(value) && value.length ? value : null);
@@ -124,13 +130,13 @@ async function readCachedKjv(): Promise<BibleBook[] | null> {
   });
 }
 
-async function writeCachedKjv(books: BibleBook[]): Promise<void> {
+async function writeCachedBible(cacheKey: string, books: BibleBook[]): Promise<void> {
   const db = await openBibleDb();
   if (!db) return;
   await new Promise<void>((resolve) => {
     try {
       const tx = db.transaction(BIBLE_STORE_NAME, 'readwrite');
-      tx.objectStore(BIBLE_STORE_NAME).put(books, KJV_CACHE_KEY);
+      tx.objectStore(BIBLE_STORE_NAME).put(books, cacheKey);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
       tx.onabort = () => resolve();
@@ -141,38 +147,47 @@ async function writeCachedKjv(books: BibleBook[]): Promise<void> {
 }
 
 /**
- * Lazy-loads the KJV Bible from public/bible/kjv.json, serving from the
- * IndexedDB cache when available so scripture lookup keeps working offline.
+ * Lazy-loads the requested offline Bible translation, serving from IndexedDB
+ * when available so scripture lookup keeps working offline.
  */
-export async function loadKjvBible(): Promise<BibleBook[]> {
-  if (kjvCache) return kjvCache;
-  if (!kjvPromise) {
-    kjvPromise = (async () => {
-      const cached = await readCachedKjv();
+export async function loadBible(translation: BibleTranslation = 'KJV'): Promise<BibleBook[]> {
+  const cachedMem = bibleCache.get(translation);
+  if (cachedMem) return cachedMem;
+
+  let pending = biblePromises.get(translation);
+  if (!pending) {
+    const meta = TRANSLATION_FILES[translation];
+    pending = (async () => {
+      const cached = await readCachedBible(meta.cacheKey);
       if (cached) {
-        kjvCache = cached;
+        bibleCache.set(translation, cached);
         return cached;
       }
-      const res = await fetch('/bible/kjv.json');
-      if (!res.ok) throw new Error('Could not load offline KJV Bible.');
+      const res = await fetch(meta.url);
+      if (!res.ok) throw new Error(`Could not load offline ${translation} Bible.`);
       const books = (await res.json()) as BibleBook[];
-      kjvCache = books;
-      void writeCachedKjv(books);
+      bibleCache.set(translation, books);
+      void writeCachedBible(meta.cacheKey, books);
       return books;
     })().catch((err) => {
-      kjvPromise = null;
+      biblePromises.delete(translation);
       throw err;
     });
+    biblePromises.set(translation, pending);
   }
-  return kjvPromise;
+  return pending;
 }
 
 /**
- * Warms the KJV cache in the background (fetch once, then IndexedDB) so
- * scripture projection stays available when the network drops later.
+ * Warms the offline Bible cache in the background (fetch once, then IndexedDB)
+ * so scripture projection stays available when the network drops later.
  */
+export function preloadBible(translation: BibleTranslation = 'KJV'): void {
+  void loadBible(translation).catch(() => undefined);
+}
+
 export function preloadKjvBible(): void {
-  void loadKjvBible().catch(() => undefined);
+  preloadBible('KJV');
 }
 
 function normalizeBookToken(input: string): string {
@@ -197,9 +212,12 @@ function findBook(books: BibleBook[], rawBook: string): BibleBook | undefined {
 }
 
 /**
- * Looks up a reference like "John 3:16", "Psalm 23:1-3", or "1 Cor 13:4-7" in KJV.
+ * Looks up a reference like "John 3:16", "Psalm 23:1-3", or "1 Cor 13:4-7" in KJV or BSB.
  */
-export async function lookupKjvReference(rawQuery: string): Promise<ScriptureLookupResult> {
+export async function lookupBibleReference(
+  rawQuery: string,
+  translation: BibleTranslation = 'KJV',
+): Promise<ScriptureLookupResult> {
   const trimmed = rawQuery.trim();
   const match = trimmed.match(/^(.+?)\s+(\d+)(?::(\d+)(?:\s*-\s*(\d+))?)?$/);
   if (!match) {
@@ -207,7 +225,7 @@ export async function lookupKjvReference(rawQuery: string): Promise<ScriptureLoo
   }
 
   const [, rawBook = '', rawChapter = '', rawStartVerse, rawEndVerse] = match;
-  const books = await loadKjvBible();
+  const books = await loadBible(translation);
   const book = findBook(books, rawBook);
   if (!book) {
     throw new Error(`Book "${rawBook.trim()}" not found.`);
@@ -245,9 +263,13 @@ export async function lookupKjvReference(rawQuery: string): Promise<ScriptureLoo
 
   return {
     reference: `${book.name} ${chapterNum}${verseSuffix}`,
-    translation: 'KJV',
+    translation,
     verses,
   };
+}
+
+export function lookupKjvReference(rawQuery: string): Promise<ScriptureLookupResult> {
+  return lookupBibleReference(rawQuery, 'KJV');
 }
 
 function wrapTextToLines(text: string, maxCharsPerLine = 52): string[] {
