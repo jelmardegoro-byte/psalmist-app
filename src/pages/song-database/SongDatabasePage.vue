@@ -818,6 +818,7 @@ import type { ChordChart, SetList, Song, SongSection } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { exportSongsToExcel } from '@/utils/songExcel';
 import { darkDialog } from '@/utils/darkDialog';
+import { songHasChords, songHasLyrics } from '@/utils/songLyrics';
 import { buildSongUsageMap, formatSongUsage } from '@/utils/songUsage';
 import { matchesSongQuery, matchesSongKey, matchesSongBpm } from '@/utils/songSearch';
 import { resolveLyricSections } from '@/utils/songLyrics';
@@ -920,22 +921,6 @@ function emptySong(): Song {
     createdAt: now,
     updatedAt: now,
   };
-}
-
-function songHasLyrics(song: Song): boolean {
-  return Boolean(
-    song.lyricsRaw?.trim() ||
-      song.sections.some((section) => section.content.some((line) => line.lyrics.trim())),
-  );
-}
-
-function songHasChords(song: Song): boolean {
-  return Boolean(
-    song.sections.some((section) => section.content.some((line) => line.chords.trim())) ||
-      song.chordCharts?.some(
-        (chart) => chart.chordsResolved.trim() || chart.chordsSheetNotation.trim(),
-      ),
-  );
 }
 
 function newSection(order: number): SongSection {

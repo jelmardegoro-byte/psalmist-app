@@ -117,7 +117,34 @@
             dense
             label="Song"
             @filter="filterSongOptions"
-          />
+          >
+            <template #option="scope">
+              <q-item v-bind="scope.itemProps">
+                <q-item-section>
+                  <q-item-label>{{ scope.opt.label }}</q-item-label>
+                </q-item-section>
+                <q-item-section
+                  v-if="!scope.opt.hasLyrics || !scope.opt.hasChords"
+                  side
+                >
+                  <div class="row items-center q-gutter-xs no-wrap">
+                    <q-badge
+                      v-if="!scope.opt.hasLyrics"
+                      color="grey-8"
+                      text-color="amber-3"
+                      label="No lyrics"
+                    />
+                    <q-badge
+                      v-if="!scope.opt.hasChords"
+                      color="grey-8"
+                      text-color="amber-3"
+                      label="No chords"
+                    />
+                  </div>
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
 
           <div class="key-stepper">
             <q-btn
@@ -420,7 +447,7 @@ import { useMetronome } from '@/composables/useMetronome';
 import type { ChordChart, SongSection } from '@/models/worship';
 import { useWorshipStore } from '@/stores/worship';
 import { buildChordChartRows, semitoneDifference, shiftKey, transposeChord } from '@/utils/chords';
-import { resolveLyricSections } from '@/utils/songLyrics';
+import { resolveLyricSections, songHasChords, songHasLyrics } from '@/utils/songLyrics';
 
 const route = useRoute();
 const router = useRouter();
@@ -504,6 +531,8 @@ const songOptions = computed(() =>
     .map((item) => ({
       label: item.artist ? `${item.title} — ${item.artist}` : item.title,
       value: item.id,
+      hasLyrics: songHasLyrics(item),
+      hasChords: songHasChords(item),
     })),
 );
 

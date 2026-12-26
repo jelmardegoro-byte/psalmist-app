@@ -54,3 +54,21 @@ export function resolveLyricSections(song: Song): SongSection[] {
   }
   return song.sections;
 }
+
+/** Returns true when the song has any lyric text (in sections or lyricsRaw). */
+export function songHasLyrics(song: Song): boolean {
+  return Boolean(
+    song.lyricsRaw?.trim() ||
+      song.sections.some((section) => section.content.some((line) => line.lyrics.trim())),
+  );
+}
+
+/** Returns true when the song has any chord lines or chord charts. */
+export function songHasChords(song: Song): boolean {
+  return Boolean(
+    song.sections.some((section) => section.content.some((line) => line.chords.trim())) ||
+      song.chordCharts?.some(
+        (chart) => chart.chordsResolved.trim() || chart.chordsSheetNotation.trim(),
+      ),
+  );
+}
