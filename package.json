@@ -1,7 +1,7 @@
 {
   "name": "mfcmutechteam",
   "version": "0.0.1",
-  "description": "A Quasar Project",
+  "description": "Praise & Worship song library, chord sheet transposer, set list builder, and live lyrics projector.",
   "productName": "Psalmist App",
   "author": "jelmar degoro <jelmardegoro@gmail.com>",
   "type": "module",
