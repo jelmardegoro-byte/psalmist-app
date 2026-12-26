@@ -312,6 +312,12 @@ onBeforeUnmount(() => {
   text-shadow: none;
 }
 
+.projector-stage.is-light-theme .slide-header {
+  background: rgba(11, 29, 51, 0.06);
+  border-color: rgba(11, 29, 51, 0.14);
+  color: #3f5870;
+}
+
 .projector-stage.is-light-theme .slide-song-title {
   color: #3f5870;
 }
@@ -320,6 +326,12 @@ onBeforeUnmount(() => {
   color: #0b1d33;
   background: rgba(11, 29, 51, 0.08);
   border-color: rgba(11, 29, 51, 0.16);
+}
+
+.projector-stage.is-light-theme .remote-error-note {
+  background: rgba(255, 193, 7, 0.18);
+  border-color: rgba(180, 120, 0, 0.35);
+  color: #7a4f01;
 }
 
 .projector-stage.is-blackout {
@@ -379,7 +391,7 @@ onBeforeUnmount(() => {
   line-height: 1.2;
 }
 
-.projector-stage.theme--clean-light .projector-timer {
+.projector-stage.is-light-theme .projector-timer {
   background: rgba(11, 29, 51, 0.08);
   border-color: rgba(11, 29, 51, 0.18);
   color: #0b1d33;

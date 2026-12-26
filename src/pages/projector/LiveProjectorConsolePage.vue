@@ -479,21 +479,28 @@
                 map-options
                 :options="themeOptions"
                 class="theme-select"
+                popup-content-style="background: #0d2c46; border: 1px solid #214561; border-radius: 10px; max-height: 360px;"
                 @update:model-value="syncState"
               >
                 <template #option="scope">
-                  <q-item v-bind="scope.itemProps">
-                    <q-item-section avatar style="min-width: 28px">
+                  <q-item v-bind="scope.itemProps" dense class="q-py-xs">
+                    <q-item-section avatar style="min-width: 30px">
                       <span
                         class="theme-swatch"
-                        :style="{ background: scope.opt.swatch }"
+                        :style="{ background: scope.opt.background }"
                       />
                     </q-item-section>
                     <q-item-section>
                       <q-item-label>{{ scope.opt.label }}</q-item-label>
                     </q-item-section>
                     <q-item-section v-if="scope.opt.motion" side>
-                      <q-icon name="motion_photos_on" size="15px" color="info" />
+                      <q-badge
+                        color="info"
+                        text-color="dark"
+                        label="Motion"
+                        class="text-weight-bold"
+                        style="font-size: 0.65rem; padding: 2px 6px"
+                      />
                     </q-item-section>
                   </q-item>
                 </template>
@@ -1632,27 +1639,12 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
-.live-preview-box.is-light-theme .preview-timer {
-  background: rgba(11, 29, 51, 0.08);
-  border-color: rgba(11, 29, 51, 0.18);
-  color: #0b1d33;
-}
-
-.live-preview-box.is-light-theme .preview-slide-meta {
-  color: #3f5870;
-}
-
-.live-preview-box.is-light-theme .preview-lines p,
-.live-preview-box.is-light-theme .preview-standby {
-  color: #0b1d33;
-}
-
 .theme-swatch {
   display: inline-block;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
 }
 
 .live-preview-box.is-blackout {
@@ -1683,11 +1675,36 @@ onBeforeUnmount(() => {
   font-weight: 700;
   color: #ffffff;
   line-height: 1.3;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
 .preview-standby {
   color: #7d93a8;
   font-size: 0.9rem;
+}
+
+.live-preview-box.is-light-theme {
+  border-color: rgba(11, 29, 51, 0.16);
+}
+
+.live-preview-box.is-light-theme .preview-timer {
+  background: rgba(11, 29, 51, 0.08);
+  border-color: rgba(11, 29, 51, 0.18);
+  color: #0b1d33;
+}
+
+.live-preview-box.is-light-theme .preview-slide-meta {
+  color: #3f5870;
+}
+
+.live-preview-box.is-light-theme .preview-lines p {
+  color: #0b1d33 !important;
+  text-shadow: none;
+}
+
+.live-preview-box.is-light-theme .preview-standby {
+  color: #4a6278 !important;
+  text-shadow: none;
 }
 
 .slide-nav-bar {
