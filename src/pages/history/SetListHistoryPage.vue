@@ -303,6 +303,7 @@ function confirmDelete(setList: SetList): void {
 
 .card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -338,7 +339,7 @@ function confirmDelete(setList: SetList): void {
 @media (max-width: 700px) {
   .filters,
   .history-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -550,7 +550,7 @@ const menu = computed(() => [
   }
 
   .menu-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 

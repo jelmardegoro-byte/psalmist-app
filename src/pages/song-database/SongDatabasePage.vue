@@ -136,12 +136,20 @@
             <q-td :props="props">
               <div class="theme-chips">
                 <q-badge
-                  v-for="theme in props.row.themes"
+                  v-for="theme in props.row.themes.slice(0, 2)"
                   :key="theme"
                   outline
                   color="secondary"
                   :label="theme"
                 />
+                <q-badge
+                  v-if="props.row.themes.length > 2"
+                  color="grey-8"
+                  text-color="grey-3"
+                  :label="`+${props.row.themes.length - 2}`"
+                >
+                  <q-tooltip>{{ props.row.themes.join(', ') }}</q-tooltip>
+                </q-badge>
               </div>
             </q-td>
           </template>
@@ -1204,7 +1212,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 
 .song-table {
   background: #0d2c46;
-  overflow: hidden;
+}
+
+.song-table :deep(.q-table__middle) {
+  overflow-x: auto;
+}
+
+.song-table :deep(th),
+.song-table :deep(td) {
+  padding: 10px 10px;
+}
+
+.song-table :deep(td:nth-child(2)),
+.song-table :deep(td:nth-child(3)) {
+  white-space: normal;
+  min-width: 130px;
+  max-width: 220px;
 }
 
 .mobile-song-list {
@@ -1281,6 +1304,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
   display: flex;
   justify-content: flex-end;
   gap: 2px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .editor-card {
@@ -1409,17 +1434,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 
   .mobile-song-list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 }
 
 @media (max-width: 700px) {
   .toolbar {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .line-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

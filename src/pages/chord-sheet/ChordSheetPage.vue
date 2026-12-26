@@ -700,12 +700,14 @@ function printSheet(): void {
 <style scoped>
 .size-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
   background: #0d2c46;
   border: 1px solid #214561;
   border-radius: 10px;
-  padding: 2px 6px;
+  padding: 4px 8px;
 }
 
 .size-label {
